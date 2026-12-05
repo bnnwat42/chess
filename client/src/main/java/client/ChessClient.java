@@ -96,7 +96,6 @@ public class ChessClient {
         if (response[0].equalsIgnoreCase("help")) {
             help(response);
         } else if (response[0].equalsIgnoreCase("quit")) {
-            logout(response);
             userState = STATE.QUIT;
         } else if (response[0].equalsIgnoreCase("create")) {
             create(response);

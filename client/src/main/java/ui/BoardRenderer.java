@@ -21,7 +21,7 @@ public class BoardRenderer {
                     EscapeSequences.SET_TEXT_COLOR_WHITE + " " + (rank) + " ");
             for (int j = 0; j < 8; j++) {
                 int file = isBlack ? 8 - j : j + 1;
-                if ((i + j) % 2 == 0) {
+                if ((i + j) % 2 == 1) {
                     System.out.print(EscapeSequences.SET_BG_COLOR_GREY);
                 } else {
                     System.out.print(EscapeSequences.SET_BG_COLOR_LIGHT_GREY);
