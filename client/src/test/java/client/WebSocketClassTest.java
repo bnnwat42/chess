@@ -3,12 +3,13 @@ package client;
 import chess.ChessMove;
 import chess.ChessPiece;
 import chess.ChessPosition;
-import model.UserData;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import server.Server;
+import websocket.commands.MakeMoveCommand;
+import websocket.commands.UserGameCommand;
 
 import static org.junit.jupiter.api.Assertions.*;
 

@@ -1,12 +1,13 @@
 package handlers;
 
 import com.google.gson.Gson;
-import io.javalin.websocket.WsMessageContext;
+import dataaccess.sql.SQLAuthDAO;
+import exceptions.DataAccessException;
 import websocket.commands.UserGameCommand;
 
-import java.util.Map;
-
 public class WebsocketHandler {
+
+    public SQLAuthDAO authAccess;
 
     public WebsocketHandler() {
 
@@ -16,7 +17,33 @@ public class WebsocketHandler {
         System.out.println(message);
         Gson gson = new Gson();
         UserGameCommand userDeserialize = gson.fromJson(message, UserGameCommand.class);
-        System.out.println(userDeserialize);
+
+        try{
+            authorize(userDeserialize.getAuthToken());
+        } catch (Exception e){
+            //TODO: HANDLE EXCEPTION
+        }
+
+        switch (userDeserialize.getCommandType()) {
+            case (CONNECT):
+                connectUser();
+                break;
+            case null, default:
+        }
+    }
+
+    private void authorize(String authId){
+        try {
+            authAccess.getAuth(authId);
+        } catch (DataAccessException e) {
+            throw new RuntimeException(e);
+        } catch (Exception e){
+            throw new Exception((e))
+        }
+    }
+
+    private void connectUser(){
+
     }
 
 }
