@@ -345,6 +345,8 @@ public class ChessClient {
         } else if (userState.equals(STATE.IN_GAME)) {
             System.out.println("quit");
             System.out.println("help");
+            System.out.println("reload");
+            System.out.println("leave");
             System.out.println("Coming soon: make a move");
         } else if (userState.equals(STATE.OBSERVING)) {
             System.out.println("quit");
@@ -356,5 +358,6 @@ public class ChessClient {
         userState = newState;
         renderOptions();
     }
+
 
 }

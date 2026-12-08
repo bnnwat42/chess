@@ -7,8 +7,11 @@ import com.google.gson.Gson;
 import exceptions.AlreadyTakenException;
 import exceptions.BadRequestException;
 import exceptions.UnauthorizedException;
+import handlers.WebsocketHandler;
 import io.javalin.*;
 import io.javalin.http.*;
+import io.javalin.websocket.WsConfig;
+import io.javalin.websocket.WsMessageContext;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Map;
@@ -19,6 +22,7 @@ public class Server {
     private final Javalin javalinObj;
     private UserHandler userHandler;
     private GameHandler gameHandler;
+    private WebsocketHandler webHandler;
 
     public Server() {
         javalinObj = Javalin.create(config -> config.staticFiles.add("web"));
@@ -34,6 +38,19 @@ public class Server {
         javalinObj.put("/game", context -> joinGame(context));
         javalinObj.post("/gameData", context -> getGame(context));
 
+        //Websocket endpoints
+        //upgrade connectoin
+        javalinObj.ws("/ws", ws -> connectWebsocket(ws));
+
+    }
+
+    private void connectWebsocket(WsConfig ws) {
+        ws.onConnect(ctx -> {
+            ctx.enableAutomaticPings();
+            System.out.println("Upgraded connection");
+        });
+        ws.onMessage(ctx -> webHandler.handleRequest(ctx.message()));
+        ws.onClose(ctx -> System.out.println("Connection closed"));
     }
 
     private void createHandlers() {
