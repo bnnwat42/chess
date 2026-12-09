@@ -7,9 +7,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import ui.BoardRenderer;
 import ui.EscapeSequences;
+import websocket.WebSocketFacade;
+import websocket.commands.UserGameCommand;
 
+import java.sql.Connection;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.Scanner;
 
 public class ChessClient {
@@ -17,14 +21,19 @@ public class ChessClient {
     private STATE userState;
     private String authToken;
     private final ServerFacade facade;
+    private WebSocketFacade webFacade;
     private Scanner scanner;
     int activeGameId = -1;
     ChessGame.TeamColor teamColor = null;
+    String host;
+    int port;
 
     public ChessClient(String host, int port) {
         userName = null;
         userState = STATE.LOGGED_OUT;
         facade = new ServerFacade(host, port);
+        this.host = host;
+        this.port = port;
     }
 
     public ChessClient() {
@@ -75,20 +84,29 @@ public class ChessClient {
     }
 
     private void gameOptions(String[] response) {
-        if (response[0].equalsIgnoreCase("help")) {
-            help(response);
-        } else if (response[0].equalsIgnoreCase("quit")) {
-            activeGameId = -1;
-            teamColor = null;
-            changeState(STATE.LOGGED_IN);
-        } else {
-            GameData gameData = null;
-            try {
-                gameData = facade.getGame(activeGameId);
-            } catch (Exception e) {
-                System.out.println("Could not find chess game");
-            }
-            BoardRenderer.renderBoard(gameData.game(), teamColor);
+        switch (response[0].toLowerCase(Locale.ROOT)) {
+            case "help":
+                help(response);
+                break;
+            case "resign":
+                webFacade.resign(authToken, activeGameId);
+                teamColor = null;
+                changeState(STATE.LOGGED_IN);
+                break;
+            case "quit":
+                activeGameId = -1;
+                teamColor = null;
+                changeState(STATE.LOGGED_IN);
+                break;
+            case null, default:
+                GameData gameData = null;
+                try {
+                    gameData = facade.getGame(activeGameId);
+                } catch (Exception e) {
+                    System.out.println("Could not find chess game");
+                }
+                BoardRenderer.renderBoard(gameData.game(), teamColor);
+                break;
         }
     }
 
@@ -146,6 +164,8 @@ public class ChessClient {
             joinGameNoNum(gameNum, game, gameList, response[2]);
         } catch (NumberFormatException e) {
             System.out.println("Please enter valid game number");
+        } catch (Exception e) {
+            System.out.println("Could not connect to server, please try again");
         }
     }
 
@@ -210,7 +230,11 @@ public class ChessClient {
         System.out.println("joined");
         GameData gameData = null;
         gameOptions(new String[]{""});
-        changeState(STATE.IN_GAME);
+        try {
+            changeState(STATE.IN_GAME);
+        } catch (Exception e) {
+            System.out.println("Could not connect to server, please try again.");
+        }
     }
 
     private void create(String[] response) {
@@ -355,6 +379,14 @@ public class ChessClient {
     }
 
     private void changeState(STATE newState) {
+        if (newState == STATE.OBSERVING || newState == STATE.IN_GAME) {
+            try {
+                webFacade = new WebSocketFacade(host, port);
+                webFacade.connect(authToken, activeGameId);
+            } catch (Exception e) {
+                System.out.println("Could not connect to server, try again later");
+            }
+        }
         userState = newState;
         renderOptions();
     }

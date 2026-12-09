@@ -32,13 +32,21 @@ public class WebSocketFacade extends Endpoint {
         }
     }
 
-    public void sendCommand(UserGameCommand command) throws Exception {
+    private void sendCommand(UserGameCommand command) throws Exception {
         try {
             String json = new Gson().toJson(command);
             this.session.getBasicRemote().sendText(json);
         } catch (IOException e) {
             throw new Exception(e.getMessage());
         }
+    }
+
+    public void connect(String authToken, int gameId) throws Exception {
+        sendCommand(new UserGameCommand(UserGameCommand.CommandType.CONNECT, authToken, gameId));
+    }
+
+    public void resign(String authToken, int gameId) {
+
     }
 
     //Required for endpoint

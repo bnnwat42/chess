@@ -3,6 +3,8 @@ package websocket;
 import chess.ChessGame;
 import chess.InvalidMoveException;
 import com.google.gson.Gson;
+import dataaccess.interfaces.AuthDAO;
+import dataaccess.interfaces.GameDAO;
 import dataaccess.sql.SQLAuthDAO;
 import dataaccess.sql.SQLGameDAO;
 import exceptions.DataAccessException;
@@ -17,19 +19,17 @@ import websocket.messages.ServerMessage;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Objects;
 
 public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsCloseHandler {
 
-    public SQLAuthDAO authAccess;
-    public SQLGameDAO gameAccess;
+    private SQLAuthDAO authAccess;
+    private SQLGameDAO gameAccess;
 
-    public WebsocketHandler() {
-        connections = new HashMap<Integer, ArrayList<SessionInfo>>();
-        try {
-            authAccess = new SQLAuthDAO();
-        } catch (DataAccessException e) {
-            throw new RuntimeException(e);
-        }
+    public WebsocketHandler(@NotNull AuthDAO authAccess, @NotNull GameDAO gameAccess) {
+        connections = new HashMap<>(); //Integer, ArrayList<SessionInfo>
+        authAccess = authAccess;
+        gameAccess = gameAccess;
     }
 
     @Override
@@ -89,7 +89,7 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
     //Keys are game IDs, values are array of listeners
     HashMap<Integer, ArrayList<SessionInfo>> connections;
 
-    private void connectUser(UserGameCommand command, SessionInfo sesh) {
+    void connectUser(UserGameCommand command, SessionInfo sesh) {
         if (!connections.containsKey(command.getGameID())) {
             connections.put(command.getGameID(), new ArrayList<>());
         }
@@ -113,7 +113,8 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         //validate they're a player
         GameData gameData = gameAccess.getGame(command.getGameID());
         String userName = authAccess.getAuth(command.getAuthToken()).username();
-        if (gameData.whiteUsername() != userName && gameData.blackUsername() != userName) {
+        if (!Objects.equals(gameData.whiteUsername(), userName) &&
+                !Objects.equals(gameData.blackUsername(), userName)) {
             throw new UnauthorizedException();
         }
         //Update positon
