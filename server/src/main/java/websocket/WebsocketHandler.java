@@ -6,6 +6,7 @@ import com.google.gson.Gson;
 import dataaccess.sql.SQLAuthDAO;
 import dataaccess.sql.SQLGameDAO;
 import exceptions.DataAccessException;
+import exceptions.UnauthorizedException;
 import io.javalin.websocket.*;
 import model.AuthData;
 import model.GameData;
@@ -54,24 +55,35 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
             playerSesh = new SessionInfo(ctx.session, playerData);
         } catch (DataAccessException e) {
             //TODO: Send error message back if non-existent
-            System.out.println("Error");
+            sendError(new SessionInfo(ctx.session, null), e);
+            return;
         }
 
-        switch (userCommand.getCommandType()) {
-            case CONNECT:
-                connectUser(userCommand, playerSesh);
-                break;
-            case MAKE_MOVE:
-                makeMove(userCommand, playerSesh);
-                break;
-            case LEAVE:
-                leaveGame(userCommand, playerSesh);
-                break;
-            case RESIGN:
-                resign(userCommand, playerSesh);
-                break;
-            case null, default:
+        try {
+            switch (userCommand.getCommandType()) {
+                case CONNECT:
+                    connectUser(userCommand, playerSesh);
+                    break;
+                case MAKE_MOVE:
+                    makeMove(userCommand, playerSesh);
+                    break;
+                case LEAVE:
+                    leaveGame(userCommand, playerSesh);
+                    break;
+                case RESIGN:
+                    resign(userCommand, playerSesh);
+                    break;
+                case null, default:
+            }
+        } catch (Exception e) {
+            sendError(playerSesh, e);
         }
+    }
+
+    private void sendError(SessionInfo sesh, Exception e) throws IOException {
+        ServerMessage errorMessage = new ServerMessage(ServerMessage.ServerMessageType.ERROR, e.getMessage());
+        sesh.session().getRemote().sendString(new Gson().toJson(errorMessage));
+
     }
 
     //Keys are game IDs, values are array of listeners
@@ -98,8 +110,13 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
     }
 
     private void makeMove(UserGameCommand command, SessionInfo sesh) throws DataAccessException, IOException, InvalidMoveException {
-        //Update positon
+        //validate they're a player
         GameData gameData = gameAccess.getGame(command.getGameID());
+        String userName = authAccess.getAuth(command.getAuthToken()).username();
+        if (gameData.whiteUsername() != userName && gameData.blackUsername() != userName) {
+            throw new UnauthorizedException();
+        }
+        //Update positon
         gameData.game().makeMove(command.getMove());
         gameAccess.updateGame(gameData);
         //Rebroadcast the board
@@ -115,7 +132,8 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         }
     }
 
-    private void resign(UserGameCommand command, SessionInfo sesh) {
-
+    private void resign(UserGameCommand command, SessionInfo sesh) throws IOException {
+        //TODO: Update as game loss
+        leaveGame(command, sesh);
     }
 }
