@@ -1,13 +1,17 @@
 package websocket;
 
+import chess.ChessGame;
+import chess.InvalidMoveException;
 import com.google.gson.Gson;
 import dataaccess.sql.SQLAuthDAO;
 import dataaccess.sql.SQLGameDAO;
 import exceptions.DataAccessException;
 import io.javalin.websocket.*;
 import model.AuthData;
+import model.GameData;
 import org.jetbrains.annotations.NotNull;
 import websocket.commands.UserGameCommand;
+import websocket.messages.ServerMessage;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -50,6 +54,7 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
             playerSesh = new SessionInfo(ctx.session, playerData);
         } catch (DataAccessException e) {
             //TODO: Send error message back if non-existent
+            System.out.println("Error");
         }
 
         switch (userCommand.getCommandType()) {
@@ -85,20 +90,27 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         }
     }
 
-    private void broadcastMessage(String msg, ArrayList<SessionInfo> seshData) throws IOException {
+    private void broadcastMessage(ServerMessage.ServerMessageType type, String msg, ArrayList<SessionInfo> seshData) throws IOException {
+        ServerMessage message = new ServerMessage(type, msg);
         for (SessionInfo sesh : seshData) {
-            sesh.session().getRemote().sendString(msg);
+            sesh.session().getRemote().sendString(new Gson().toJson(message));
         }
     }
 
-    private void makeMove(UserGameCommand command, SessionInfo sesh) {
-
+    private void makeMove(UserGameCommand command, SessionInfo sesh) throws DataAccessException, IOException, InvalidMoveException {
+        //Update positon
+        GameData gameData = gameAccess.getGame(command.getGameID());
+        gameData.game().makeMove(command.getMove());
+        gameAccess.updateGame(gameData);
+        //Rebroadcast the board
+        String gameJson = new Gson().toJson(gameAccess.getGame(command.getGameID()));
+        broadcastMessage(ServerMessage.ServerMessageType.LOAD_GAME, gameJson, connections.get(command.getGameID()));
     }
 
     private void leaveGame(UserGameCommand command, SessionInfo sesh) throws IOException {
         for (ArrayList<SessionInfo> seshData : connections.values()) {
             if (seshData.remove(sesh)) {
-                broadcastMessage(sesh.auth().username() + " has left", seshData);
+                broadcastMessage(ServerMessage.ServerMessageType.NOTIFICATION, sesh.auth().username() + " has left", seshData);
             }
         }
     }

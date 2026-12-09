@@ -10,6 +10,7 @@ import java.util.Objects;
  */
 public class ServerMessage {
     ServerMessageType serverMessageType;
+    String message = null;
 
     public enum ServerMessageType {
         LOAD_GAME,
@@ -25,6 +26,16 @@ public class ServerMessage {
         return this.serverMessageType;
     }
 
+    public String getMessage() {
+        return message;
+    }
+
+    public ServerMessage(ServerMessageType type, String message) {
+        this.message = message;
+        this.serverMessageType = type;
+    }
+
+
     @Override
     public boolean equals(Object o) {
         if (this == o) {
@@ -33,11 +44,12 @@ public class ServerMessage {
         if (!(o instanceof ServerMessage that)) {
             return false;
         }
-        return getServerMessageType() == that.getServerMessageType();
+        return getServerMessageType() == that.getServerMessageType() &&
+                Objects.equals(getMessage(), that.getMessage());
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(getServerMessageType());
+        return Objects.hash(getServerMessageType(), getMessage());
     }
 }
