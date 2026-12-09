@@ -13,20 +13,29 @@ public class WebsocketHandler {
 
     }
 
-    public void handleRequest(String message) {
+    public String handleRequest(String message) {
         System.out.println(message);
         Gson gson = new Gson();
         UserGameCommand userDeserialize = gson.fromJson(message, UserGameCommand.class);
 
-        try{
-            authorize(userDeserialize.getAuthToken());
-        } catch (Exception e){
-            //TODO: HANDLE EXCEPTION
+        try {
+            authAccess.getAuth(userDeserialize.getAuthToken());
+        } catch (DataAccessException e) {
+            //TODO: Send error message back
         }
 
         switch (userDeserialize.getCommandType()) {
-            case (CONNECT):
+            case CONNECT:
                 connectUser();
+                break;
+            case MAKE_MOVE:
+                makeMove();
+                break;
+            case LEAVE:
+                leaveGame();
+                break;
+            case RESIGN:
+                resign();
                 break;
             case null, default:
         }
@@ -34,7 +43,6 @@ public class WebsocketHandler {
 
     private void authorize(String authId){
         try {
-            authAccess.getAuth(authId);
         } catch (DataAccessException e) {
             throw new RuntimeException(e);
         } catch (Exception e){
@@ -43,6 +51,18 @@ public class WebsocketHandler {
     }
 
     private void connectUser(){
+
+    }
+
+    private void makeMove(){
+
+    }
+
+    private void leaveGame(){
+
+    }
+
+    private void resign(){
 
     }
 

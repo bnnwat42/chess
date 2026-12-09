@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import server.Server;
+import websocket.WebSocketClass;
 import websocket.commands.MakeMoveCommand;
 import websocket.commands.UserGameCommand;
 
