@@ -5,6 +5,7 @@ import chess.ChessPiece;
 import chess.ChessPosition;
 import com.google.gson.Gson;
 import org.junit.jupiter.api.Test;
+import websocket.WebsocketHandler;
 import websocket.commands.UserGameCommand;
 
 class WebsocketHandlerTest {
