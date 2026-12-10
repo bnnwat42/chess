@@ -35,19 +35,31 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
     }
 
     @Override
-    public void handleClose(@NotNull WsCloseContext ctx) throws Exception {
+    public void handleClose(@NotNull WsCloseContext ctx) {
         System.out.println("Connection closed");
         //Inform all subscribers the person has left
+        for (int i : connections.keySet()) {
+            ArrayList<SessionInfo> sessions = connections.get(i);
+            for (SessionInfo sesh : sessions) {
+                if (Objects.equals(sesh.session(), ctx.session)) {
+                    sessions.remove(sesh);
+                }
+            }
+            if (sessions.isEmpty()) {
+                connections.remove(i);
+            }
+        }
+
     }
 
     @Override
-    public void handleConnect(@NotNull WsConnectContext ctx) throws Exception {
+    public void handleConnect(@NotNull WsConnectContext ctx) {
         System.out.println("Connection open");
         ctx.enableAutomaticPings();
     }
 
     @Override
-    public void handleMessage(@NotNull WsMessageContext ctx) throws Exception {
+    public void handleMessage(@NotNull WsMessageContext ctx) {
         UserGameCommand userCommand = new Gson().fromJson(ctx.message(), UserGameCommand.class);
         //var connection = new SessionConnection(ctx.session);
 
@@ -234,6 +246,8 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
             broadcastMessage(connections.get(command.getGameID()), notificationMessage);
         }
 
-        //leaveGame(command, sesh);
+        for (ArrayList<SessionInfo> seshData : connections.values()) {
+            seshData.remove(sesh);
+        }
     }
 }
