@@ -44,7 +44,7 @@ public class HelpRenderer {
                 default -> System.out.printf("unknow command %s\n", response[1]);
             }
         } else if (userState.equals(STATE.LOGGED_IN)) {
-            switch (response[0]) {
+            switch (response[1]) {
                 case "create" -> System.out.println("create <NAME> - create a new game with the given name");
                 case "list" -> System.out.println("list - list all games and their IDs");
                 case "join" ->
@@ -57,7 +57,7 @@ public class HelpRenderer {
                 default -> System.out.printf("unknown command %s\n", response[1]);
             }
         } else if (userState.equals(STATE.IN_GAME)) {
-            switch (response[0]) {
+            switch (response[1]) {
                 case "leave" -> System.out.println("leave - leave game");
                 case "help" ->
                         System.out.println("help - print all available actions\nhelp <ACTION> - learn about action");

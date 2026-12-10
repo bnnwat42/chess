@@ -131,7 +131,9 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         }
         try {
             String playerName = authAccess.getAuth(command.getAuthToken()).username();
-            NotificationMessage message = new NotificationMessage(playerName + " has joined.");
+            GameData gameData = gameAccess.getGame(command.getGameID());
+            String color = Objects.equals(gameData.whiteUsername(), playerName) ? "white" : "black";
+            NotificationMessage message = new NotificationMessage(playerName + " has joined as " + color + ".");
             alertOfNewSubscriber(command, sesh, message);
         } catch (DataAccessException e) {
             sendError(sesh, "Could not find player and/or game. Please check inputs");
@@ -198,18 +200,22 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
 
         GameMessage gameMessage = new GameMessage(gameAccess.getGame(command.getGameID()).game());
         broadcastMessage(connections.get(command.getGameID()), gameMessage);
-        NotificationMessage notification = new NotificationMessage(beutifyMove(command.getMove()));
+        NotificationMessage notification = new NotificationMessage(
+                sesh.auth().username() + " moved " + beutifyMove(command.getMove()));
         notifyOthers(connections.get(command.getGameID()), sesh, notification);
+        ChessGame.TeamColor toMove = gameData.game().getTeamTurn();
+        String toMoveName = gameData.game().getTeamTurn() == ChessGame.TeamColor.WHITE ? gameData.whiteUsername() : gameData.blackUsername();
         if (gameIsOver(gameData)) {
-            if (gameData.game().isInStalemate(ChessGame.TeamColor.WHITE) ||
-                    gameData.game().isInStalemate(ChessGame.TeamColor.BLACK)) {
+            if (gameData.game().isInStalemate(toMove)) {
                 NotificationMessage notificationMessage = new NotificationMessage("Stalemate. Its a draw.");
                 broadcastMessage(connections.get(command.getGameID()), notificationMessage);
             } else {
-                NotificationMessage notificationMessage = new NotificationMessage("Checkmate. Winner: " +
-                        (gameData.game().isInCheckmate(ChessGame.TeamColor.BLACK) ? "white" : "black"));
+                NotificationMessage notificationMessage = new NotificationMessage(toMoveName + " is in checkmate.");
                 broadcastMessage(connections.get(command.getGameID()), notificationMessage);
             }
+        } else if (gameData.game().isInCheck(toMove)) {
+            NotificationMessage notificationMessage = new NotificationMessage(toMoveName + " is in check.");
+            broadcastMessage(connections.get(command.getGameID()), notificationMessage);
         }
     }
 
@@ -263,17 +269,8 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         gameData.game().endGame();
         gameAccess.updateGame(gameData);
 
-        if (Objects.equals(gameData.blackUsername(), authAccess.getAuth(command.getAuthToken()).username())) {
-            NotificationMessage notificationMessage = new NotificationMessage("Black resigns. White wins");
-            broadcastMessage(connections.get(command.getGameID()), notificationMessage);
-        } else if (Objects.equals(gameData.whiteUsername(), authAccess.getAuth(command.getAuthToken()).username())) {
-            NotificationMessage notificationMessage = new NotificationMessage("White resigns. Black wins");
-            broadcastMessage(connections.get(command.getGameID()), notificationMessage);
-        }
-
-        for (ArrayList<SessionInfo> seshData : connections.values()) {
-            seshData.remove(sesh);
-        }
+        NotificationMessage notificationMessage = new NotificationMessage(sesh.auth().username() + " resigned. Game over.");
+        broadcastMessage(connections.get(command.getGameID()), notificationMessage);
     }
 
 }

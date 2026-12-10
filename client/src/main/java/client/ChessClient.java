@@ -13,6 +13,7 @@ import websocket.WebSocketFacade;
 
 import java.util.ArrayList;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Scanner;
 
 import static chess.ChessPiece.PieceType.*;
@@ -62,7 +63,9 @@ public class ChessClient implements MessagePasser {
                 observerOptions(response);
             }
         }
-        facade.logoutUser(authToken);
+        if (authToken != null && !authToken.isEmpty()) {
+            facade.logoutUser(authToken);
+        }
     }
 
     private void observerOptions(String[] response) {
@@ -197,14 +200,17 @@ public class ChessClient implements MessagePasser {
             System.out.println("Invalid number of arguments");
             return;
         }
+        System.out.print("Are you sure you want to resign? (yes/no) ");
+        String answer = scanner.nextLine();
+        if (!Objects.equals(answer.toLowerCase(Locale.ROOT), "yes")) {
+            System.out.println("Resign cancelled.");
+            return;
+        }
         try {
             webFacade.resign(authToken, activeGameId);
         } catch (Exception e) {
             System.out.println("Error: Could not connect to server");
         }
-        activeGameId = -1;
-        teamColor = null;
-        changeState(STATE.LOGGED_IN);
     }
 
     private void playerHelp(String[] response) {
@@ -441,7 +447,6 @@ public class ChessClient implements MessagePasser {
 
     private ChessPosition extractPosition(String strPos) {
         if (strPos.length() != 2) {
-            System.out.println("Enter a valid position please");
             return null;
         }
 
@@ -450,7 +455,6 @@ public class ChessClient implements MessagePasser {
         char num = strPos.charAt(1);
 
         if (letter < 'a' || letter > 'h' || num < '1' || num > '8') {
-            System.out.println("Enter a valid position please");
             return null;
         }
 
