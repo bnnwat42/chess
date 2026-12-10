@@ -4,6 +4,7 @@ import chess.ChessGame;
 import chess.ChessMove;
 import chess.ChessPiece;
 import chess.ChessPosition;
+import client.exceptions.HelpRenderer;
 import model.GameData;
 import model.UserData;
 import ui.BoardRenderer;
@@ -45,7 +46,7 @@ public class ChessClient implements MessagePasser {
     public void serviceLoop() {
         System.out.print(EscapeSequences.SET_TEXT_COLOR_WHITE + EscapeSequences.RESET_BG_COLOR + EscapeSequences.ERASE_SCREEN);
         System.out.println("CS 240 Chess Client!!!");
-        renderOptions();
+        HelpRenderer.renderOptions(userState);
 
         var response = new String[0];
         while (!userState.equals(STATE.QUIT)) {
@@ -66,7 +67,7 @@ public class ChessClient implements MessagePasser {
 
     private void observerOptions(String[] response) {
         if (response[0].equalsIgnoreCase("help")) {
-            help(response);
+            HelpRenderer.help(response, userState);
         } else if (response[0].equalsIgnoreCase("quit")) {
             try {
                 webFacade.leave(authToken, activeGameId);
@@ -115,7 +116,7 @@ public class ChessClient implements MessagePasser {
     }
 
     private void move(String[] response) {
-        if (response.length != 3 || response.length != 4) {
+        if (response.length != 3 && response.length != 4) {
             System.out.println("Invalid number of arguments");
             return;
         }
@@ -212,14 +213,14 @@ public class ChessClient implements MessagePasser {
             return;
         }
         if (response.length == 1) {
-            renderOptions();
+            HelpRenderer.renderOptions(userState);
         }
-        help(response);
+        HelpRenderer.help(response, userState);
     }
 
     private void loggedInOptions(String[] response) {
         if (response[0].equalsIgnoreCase("help")) {
-            help(response);
+            HelpRenderer.help(response, userState);
         } else if (response[0].equalsIgnoreCase("quit")) {
             userState = STATE.QUIT;
         } else if (response[0].equalsIgnoreCase("create")) {
@@ -357,7 +358,7 @@ public class ChessClient implements MessagePasser {
 
     private void loggedOutOptions(String[] response) {
         if (response[0].equalsIgnoreCase("help")) {
-            help(response);
+            HelpRenderer.help(response, userState);
         } else if (response[0].equalsIgnoreCase("quit")) {
             userState = STATE.QUIT;
         } else if (response[0].equalsIgnoreCase("login")) {
@@ -421,75 +422,6 @@ public class ChessClient implements MessagePasser {
         }
     }
 
-    private void help(String[] response) {
-        if (response.length == 1) {
-            renderOptions();
-        } else if (userState.equals(STATE.LOGGED_OUT)) {
-            switch (response[1]) {
-                case "register" -> System.out.println("register <USERNAME> <PASSWORD> <EMAIL> - create an account");
-                case "login" -> System.out.println("login <USERNAME> <PASSWORD> - login into an account");
-                case "quit" -> System.out.println("quit - quit playing chess");
-                case "help" ->
-                        System.out.println("help - print all available actions\nhelp <ACTION> - learn about action");
-                default -> System.out.printf("unknow command %s\n", response[1]);
-            }
-        } else if (userState.equals(STATE.LOGGED_IN)) {
-            switch (response[0]) {
-                case "create" -> System.out.println("create <NAME> - create a new game with the given name");
-                case "list" -> System.out.println("list - list all games and their IDs");
-                case "join" ->
-                        System.out.println("join <ID> [WHITE|BLACK] - join a game as white or black, or let the server assign a color");
-                case "observe" -> System.out.println("observe <ID> - watch a game in progress");
-                case "logout" -> System.out.println("logout - log out");
-                case "quit" -> System.out.println("quit - quit playing chess");
-                case "help" ->
-                        System.out.println("help - print all available actions\nhelp <ACTION> - learn about action");
-                default -> System.out.printf("unknown command %s\n", response[1]);
-            }
-        } else if (userState.equals(STATE.IN_GAME)) {
-            switch (response[0]) {
-                case "leave" -> System.out.println("leave - leave game");
-                case "help" ->
-                        System.out.println("help - print all available actions\nhelp <ACTION> - learn about action");
-                case "redraw" -> System.out.println("redraw - Refreshes the chessboard");
-                case "resign" -> System.out.println("resign - forfit the game, other player wins");
-                case "highlight" ->
-                        System.out.println("highlight <pos> - Highlights possible moves by piece at position <pos> (in the format of letter number, i.e. a1, c4, etc.)");
-                case "move" ->
-                        System.out.println("move <startPos> <endPos> [n|b|r|q] - move piece at <startPos> to <endPos> if it is a valid move. Optional arg for promotions.");
-                default -> System.out.printf("unknown command %s\n", response[1]);
-            }
-        }
-    }
-
-    private void renderOptions() {
-        System.out.println("Available commands: ");
-        if (userState.equals(STATE.LOGGED_OUT)) {
-            System.out.println("register <USERNAME> <PASSWORD> <EMAIL>");
-            System.out.println("login <USERNAME> <PASSWORD>");
-            System.out.println("quit");
-            System.out.println("help");
-        } else if (userState.equals(STATE.LOGGED_IN)) {
-            System.out.println("create <NAME>");
-            System.out.println("list");
-            System.out.println("join <ID> [(W)HITE|(B)LACK]");
-            System.out.println("observe <ID>");
-            System.out.println("logout");
-            System.out.println("quit");
-            System.out.println("help");
-        } else if (userState.equals(STATE.IN_GAME)) {
-            System.out.println("help");
-            System.out.println("redraw");
-            System.out.println("leave");
-            System.out.println("resign");
-            System.out.println("highlight <pos>");
-            System.out.println("move <startPos> <endPos>");
-        } else if (userState.equals(STATE.OBSERVING)) {
-            System.out.println("quit");
-            System.out.println("help");
-        }
-    }
-
     private void changeState(STATE newState) {
         if (newState == STATE.OBSERVING || newState == STATE.IN_GAME) {
             try {
@@ -504,7 +436,7 @@ public class ChessClient implements MessagePasser {
         } else {
             userState = newState;
         }
-        renderOptions();
+        HelpRenderer.renderOptions(userState);
     }
 
     private ChessPosition extractPosition(String strPos) {

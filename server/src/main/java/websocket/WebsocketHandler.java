@@ -140,7 +140,8 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         }
     }
 
-    private void alertOfNewSubscriber(UserGameCommand command, SessionInfo sesh, NotificationMessage message) throws DataAccessException, IOException {
+    private void alertOfNewSubscriber(UserGameCommand command, SessionInfo sesh,
+                                      NotificationMessage message) throws DataAccessException, IOException {
         ChessGame game = gameAccess.getGame(command.getGameID()).game();
         notifyOthers(connections.get(command.getGameID()), sesh, message);
 
@@ -205,7 +206,8 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
                 NotificationMessage notificationMessage = new NotificationMessage("Stalemate. Its a draw.");
                 broadcastMessage(connections.get(command.getGameID()), notificationMessage);
             } else {
-                NotificationMessage notificationMessage = new NotificationMessage("Checkmate. Winner: " + (gameData.game().isInCheckmate(ChessGame.TeamColor.BLACK) ? "white" : "black"));
+                NotificationMessage notificationMessage = new NotificationMessage("Checkmate. Winner: " +
+                        (gameData.game().isInCheckmate(ChessGame.TeamColor.BLACK) ? "white" : "black"));
                 broadcastMessage(connections.get(command.getGameID()), notificationMessage);
             }
         }
