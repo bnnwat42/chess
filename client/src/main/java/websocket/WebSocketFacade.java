@@ -41,7 +41,7 @@ public class WebSocketFacade extends Endpoint {
                         break;
                     case ERROR:
                         ErrorMessage errorMessage = new Gson().fromJson(msg, ErrorMessage.class);
-                        client.notification(errorMessage.getErrorMessage());
+                        client.notification("Error: " + errorMessage.getErrorMessage());
                         break;
                     case null, default:
                 }

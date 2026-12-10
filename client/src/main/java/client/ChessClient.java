@@ -1,6 +1,7 @@
 package client;
 
 import chess.ChessGame;
+import chess.ChessMove;
 import chess.ChessPosition;
 import model.GameData;
 import model.UserData;
@@ -26,9 +27,9 @@ public class ChessClient implements MessagePasser {
     private Scanner scanner;
     int activeGameId = -1;
     ChessGame.TeamColor teamColor = null;
-    String host;
+    private String host;
     GameData currentGame;
-    int port;
+    private int port;
 
     public ChessClient(String host, int port) {
         userName = null;
@@ -39,9 +40,11 @@ public class ChessClient implements MessagePasser {
     }
 
     public ChessClient() {
+        this.host = "localhost";
+        this.port = 8080;
         userName = null;
         userState = STATE.LOGGED_OUT;
-        facade = new ServerFacade("localhost", 8080);
+        facade = new ServerFacade(host, port);
         scanner = new Scanner(System.in);
     }
 
@@ -146,22 +149,29 @@ public class ChessClient implements MessagePasser {
                 }
                 ChessPosition chessPosition = extractPosition(response[1]);
                 if (chessPosition == null) {
+                    System.out.println("Invalid position. Please check inputs.");
                     break;
                 }
                 BoardRenderer.renderHighlight(gameData.game(), chessPosition, teamColor);
                 break;
             case "move":
-                //TODO: Make move
+                if (response.length != 3) {
+                    break;
+                }
+                ChessPosition startPos = extractPosition(response[1]);
+                ChessPosition endPos = extractPosition(response[2]);
+                if (startPos == null || endPos == null) {
+                    System.out.println("Invalid position. Please check inputs.");
+                    break;
+                }
+                try {
+                    webFacade.makeMove(authToken, currentGame.gameID(), new ChessMove(startPos, endPos, null));
+                } catch (Exception e) {
+                    System.out.println("Could not find chess game");
+                }
                 break;
             case null, default:
                 System.out.println("Invalid command");
-//                GameData gameData = null;
-//                try {
-//                    gameData = facade.getGame(activeGameId);
-//                } catch (Exception e) {
-//                    System.out.println("Could not find chess game");
-//                }
-//                BoardRenderer.renderBoard(gameData.game(), teamColor);
                 break;
         }
     }
@@ -213,7 +223,6 @@ public class ChessClient implements MessagePasser {
                 activeGameId = gameList.get(gameNum - 1).gameID();
                 System.out.println("observing");
                 GameData gameData = null;
-                observerOptions(new String[]{""});
                 changeState(STATE.OBSERVING);
                 return;
             }
@@ -285,7 +294,6 @@ public class ChessClient implements MessagePasser {
         activeGameId = gameList.get(gameNum - 1).gameID();
         System.out.println("joined");
         GameData gameData = null;
-        gameOptions(new String[]{""});
         try {
             changeState(STATE.IN_GAME);
         } catch (Exception e) {
@@ -399,9 +407,15 @@ public class ChessClient implements MessagePasser {
             }
         } else if (userState.equals(STATE.IN_GAME)) {
             switch (response[0]) {
-                case "quit" -> System.out.println("quit - leave game");
+                case "leave" -> System.out.println("leave - leave game");
                 case "help" ->
                         System.out.println("help - print all available actions\nhelp <ACTION> - learn about action");
+                case "reload" -> System.out.println("reload - Refreshes the chessboard");
+                case "resign" -> System.out.println("resign - forfit the game, other player wins");
+                case "highlight" ->
+                        System.out.println("reload <pos> - Highlights possible moves by piece at position <pos> (in the format of letter number, i.e. a1, c4, etc.)");
+                case "move" ->
+                        System.out.println("move <startPos> <endPos> - move piece at <startPos> to <endPos> if it is a valid move.");
                 default -> System.out.printf("unknown command %s\n", response[1]);
             }
         }
@@ -423,11 +437,12 @@ public class ChessClient implements MessagePasser {
             System.out.println("quit");
             System.out.println("help");
         } else if (userState.equals(STATE.IN_GAME)) {
-            System.out.println("quit");
             System.out.println("help");
             System.out.println("reload");
             System.out.println("leave");
-            System.out.println("Coming soon: make a move");
+            System.out.println("resign");
+            System.out.println("highlight <pos>");
+            System.out.println("move <startPos> <endPos>");
         } else if (userState.equals(STATE.OBSERVING)) {
             System.out.println("quit");
             System.out.println("help");
@@ -439,11 +454,13 @@ public class ChessClient implements MessagePasser {
             try {
                 webFacade = new WebSocketFacade(host, port, this);
                 webFacade.connect(authToken, activeGameId);
+                userState = newState;
             } catch (Exception e) {
                 System.out.println("Error: Could not connect to server");
             }
+        } else {
+            userState = newState;
         }
-        userState = newState;
         renderOptions();
     }
 

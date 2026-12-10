@@ -63,7 +63,7 @@ public class BoardRenderer {
                     EscapeSequences.SET_TEXT_COLOR_WHITE + " " + (rank) + " ");
             for (int j = 0; j < 8; j++) {
                 int file = isBlack ? 8 - j : j + 1;
-                System.out.print(backgroundHighlight(positions, i, j));
+                System.out.print(backgroundHighlight(positions, rank, file));
                 ChessPiece piece = board.getPiece(new ChessPosition(rank, file));
                 if (piece == null) {
                     System.out.print("   ");
