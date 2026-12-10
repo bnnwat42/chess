@@ -2,6 +2,7 @@ package chess;
 
 import java.util.ArrayList;
 import java.util.Collection;
+
 import static chess.ChessPiece.PieceType.*;
 
 /**
@@ -14,23 +15,33 @@ public class ChessGame {
 
     private ChessBoard myBoard;
     private TeamColor teamTurn;
+    private boolean gameOver;
 
     public ChessGame() {
         myBoard = new ChessBoard();
         teamTurn = TeamColor.WHITE;
         myBoard.resetBoard();
+        gameOver = false;
+    }
+
+    public boolean getGameOver() {
+        return gameOver;
+    }
+
+    public void endGame() {
+        gameOver = true;
     }
 
     @Override
     public int hashCode() {
-        return (myBoard.hashCode()* 31 + 1) * (teamTurn.hashCode() * 71 + 1);
+        return (myBoard.hashCode() * 31 + 1) * (teamTurn.hashCode() * 71 + 1);
     }
 
     @Override
     public boolean equals(Object obj) {
-        if(this == obj){
+        if (this == obj) {
             return true;
-        } else if(obj instanceof chess.ChessGame objGame){
+        } else if (obj instanceof chess.ChessGame objGame) {
             return myBoard.equals(objGame.getBoard()) && teamTurn.equals(objGame.getTeamTurn());
         }
         return false;
@@ -68,15 +79,15 @@ public class ChessGame {
      * startPosition
      */
     public Collection<ChessMove> validMoves(ChessPosition startPosition) {
-        if(myBoard.getPiece(startPosition) == null){
+        if (myBoard.getPiece(startPosition) == null) {
             return null;
         }
         ChessPiece myPiece = myBoard.getPiece(startPosition);
         Collection<ChessMove> potentialMoves = myPiece.pieceMoves(myBoard, startPosition);
         Collection<ChessMove> realMoves = new ArrayList<>();
-        for (ChessMove move : potentialMoves){
+        for (ChessMove move : potentialMoves) {
             ChessBoard testBoard = new ChessBoard(myBoard, move);
-            if(!testBoard.isInCheck(myPiece.getTeamColor())){
+            if (!testBoard.isInCheck(myPiece.getTeamColor())) {
                 realMoves.add(move);
             }
         }
@@ -92,16 +103,24 @@ public class ChessGame {
     public void makeMove(ChessMove move) throws InvalidMoveException {
         if (myBoard.getPiece(move.getStartPosition()) == null) {
             throw new InvalidMoveException("No piece in position");
-        } else if(myBoard.getPiece(move.getStartPosition()).getTeamColor() != teamTurn){
+        } else if (myBoard.getPiece(move.getStartPosition()).getTeamColor() != teamTurn) {
             throw new InvalidMoveException("Wrong color");
         }
         Collection<ChessMove> realMoves = validMoves(move.getStartPosition());
-        if(realMoves.contains(move)){
+        if (realMoves.contains(move)) {
             myBoard = new ChessBoard(myBoard, move);
             teamTurn = (teamTurn == TeamColor.WHITE) ? TeamColor.BLACK : TeamColor.WHITE;
+            checkEndGame();
             return;
         }
         throw new InvalidMoveException("Invalid move");
+    }
+
+    private void checkEndGame() {
+        gameOver = isInStalemate(ChessGame.TeamColor.WHITE) ||
+                isInStalemate(ChessGame.TeamColor.BLACK) ||
+                isInCheckmate(ChessGame.TeamColor.WHITE) ||
+                isInCheckmate(ChessGame.TeamColor.BLACK);
     }
 
     /**

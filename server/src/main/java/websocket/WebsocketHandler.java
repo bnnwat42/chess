@@ -187,26 +187,22 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         //Rebroadcast the board
         GameMessage gameMessage = new GameMessage(gameAccess.getGame(command.getGameID()).game());
         broadcastMessage(connections.get(command.getGameID()), gameMessage);
+        NotificationMessage notification = new NotificationMessage(command.getMove().toString());
+        notifyOthers(connections.get(command.getGameID()), sesh, notification);
         if (gameIsOver(gameData)) {
             if (gameData.game().isInStalemate(ChessGame.TeamColor.WHITE) ||
                     gameData.game().isInStalemate(ChessGame.TeamColor.BLACK)) {
-                NotificationMessage notification = new NotificationMessage("Stalemate. Its a draw.");
-                notifyOthers(connections.get(command.getGameID()), sesh, notification);
+                NotificationMessage notificationMessage = new NotificationMessage("Stalemate. Its a draw.");
+                broadcastMessage(connections.get(command.getGameID()), notification);
             } else {
-                NotificationMessage notification = new NotificationMessage("Checkamte. Winner: " + (gameData.game().isInCheckmate(ChessGame.TeamColor.BLACK) ? "white" : "black"));
-                notifyOthers(connections.get(command.getGameID()), sesh, notification);
+                NotificationMessage notificationMessage = new NotificationMessage("Checkmate. Winner: " + (gameData.game().isInCheckmate(ChessGame.TeamColor.BLACK) ? "white" : "black"));
+                broadcastMessage(connections.get(command.getGameID()), notification);
             }
-        } else {
-            NotificationMessage notification = new NotificationMessage(command.getMove().toString());
-            notifyOthers(connections.get(command.getGameID()), sesh, notification);
         }
     }
 
     private boolean gameIsOver(GameData gameData) {
-        return gameData.game().isInStalemate(ChessGame.TeamColor.WHITE) ||
-                gameData.game().isInStalemate(ChessGame.TeamColor.BLACK) ||
-                gameData.game().isInCheckmate(ChessGame.TeamColor.WHITE) ||
-                gameData.game().isInCheckmate(ChessGame.TeamColor.BLACK);
+        return gameData.game().getGameOver();
     }
 
     private void leaveGame(UserGameCommand command, SessionInfo sesh) throws IOException {
@@ -218,8 +214,11 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         }
     }
 
-    private void resign(UserGameCommand command, SessionInfo sesh) throws IOException {
+    private void resign(UserGameCommand command, SessionInfo sesh) throws IOException, DataAccessException {
         //TODO: Update as game loss
+        GameData gameData = gameAccess.getGame(command.getGameID());
+        gameData.game().endGame();
+
         leaveGame(command, sesh);
     }
 }
