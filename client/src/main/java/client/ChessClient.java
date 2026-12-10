@@ -2,6 +2,7 @@ package client;
 
 import chess.ChessGame;
 import chess.ChessMove;
+import chess.ChessPiece;
 import chess.ChessPosition;
 import model.GameData;
 import model.UserData;
@@ -12,6 +13,8 @@ import websocket.WebSocketFacade;
 import java.util.ArrayList;
 import java.util.Locale;
 import java.util.Scanner;
+
+import static chess.ChessPiece.PieceType.*;
 
 public class ChessClient implements MessagePasser {
     private String userName;
@@ -65,6 +68,11 @@ public class ChessClient implements MessagePasser {
         if (response[0].equalsIgnoreCase("help")) {
             help(response);
         } else if (response[0].equalsIgnoreCase("quit")) {
+            try {
+                webFacade.leave(authToken, activeGameId);
+            } catch (Exception e) {
+                System.out.println("Couldn't connect to server");
+            }
             activeGameId = -1;
             teamColor = null;
             changeState(STATE.LOGGED_IN);
@@ -107,7 +115,7 @@ public class ChessClient implements MessagePasser {
     }
 
     private void move(String[] response) {
-        if (response.length != 3) {
+        if (response.length != 3 || response.length != 4) {
             System.out.println("Invalid number of arguments");
             return;
         }
@@ -117,8 +125,18 @@ public class ChessClient implements MessagePasser {
             System.out.println("Invalid position. Please check inputs.");
             return;
         }
+        ChessPiece.PieceType promotionPiece = null;
+        if (response.length == 4) {
+            switch (response[3].toLowerCase(Locale.ROOT)) {
+                case "b" -> promotionPiece = BISHOP;
+                case "n" -> promotionPiece = KNIGHT;
+                case "r" -> promotionPiece = ROOK;
+                case "q" -> promotionPiece = QUEEN;
+                case null, default -> promotionPiece = null;
+            }
+        }
         try {
-            webFacade.makeMove(authToken, activeGameId, new ChessMove(startPos, endPos, null));
+            webFacade.makeMove(authToken, activeGameId, new ChessMove(startPos, endPos, promotionPiece));
         } catch (Exception e) {
             System.out.println("Could not find chess game");
         }
@@ -433,12 +451,12 @@ public class ChessClient implements MessagePasser {
                 case "leave" -> System.out.println("leave - leave game");
                 case "help" ->
                         System.out.println("help - print all available actions\nhelp <ACTION> - learn about action");
-                case "reload" -> System.out.println("reload - Refreshes the chessboard");
+                case "redraw" -> System.out.println("redraw - Refreshes the chessboard");
                 case "resign" -> System.out.println("resign - forfit the game, other player wins");
                 case "highlight" ->
-                        System.out.println("reload <pos> - Highlights possible moves by piece at position <pos> (in the format of letter number, i.e. a1, c4, etc.)");
+                        System.out.println("highlight <pos> - Highlights possible moves by piece at position <pos> (in the format of letter number, i.e. a1, c4, etc.)");
                 case "move" ->
-                        System.out.println("move <startPos> <endPos> - move piece at <startPos> to <endPos> if it is a valid move.");
+                        System.out.println("move <startPos> <endPos> [n|b|r|q] - move piece at <startPos> to <endPos> if it is a valid move. Optional arg for promotions.");
                 default -> System.out.printf("unknown command %s\n", response[1]);
             }
         }
@@ -461,7 +479,7 @@ public class ChessClient implements MessagePasser {
             System.out.println("help");
         } else if (userState.equals(STATE.IN_GAME)) {
             System.out.println("help");
-            System.out.println("reload");
+            System.out.println("redraw");
             System.out.println("leave");
             System.out.println("resign");
             System.out.println("highlight <pos>");

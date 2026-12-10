@@ -1,6 +1,7 @@
 package websocket;
 
 import chess.ChessGame;
+import chess.ChessMove;
 import chess.InvalidMoveException;
 import com.google.gson.Gson;
 import dataaccess.sql.SQLAuthDAO;
@@ -196,7 +197,7 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
 
         GameMessage gameMessage = new GameMessage(gameAccess.getGame(command.getGameID()).game());
         broadcastMessage(connections.get(command.getGameID()), gameMessage);
-        NotificationMessage notification = new NotificationMessage(command.getMove().toString());
+        NotificationMessage notification = new NotificationMessage(beutifyMove(command.getMove()));
         notifyOthers(connections.get(command.getGameID()), sesh, notification);
         if (gameIsOver(gameData)) {
             if (gameData.game().isInStalemate(ChessGame.TeamColor.WHITE) ||
@@ -208,7 +209,13 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
                 broadcastMessage(connections.get(command.getGameID()), notificationMessage);
             }
         }
+    }
 
+    private String beutifyMove(ChessMove move) {
+        char startCol = (char) (move.getStartPosition().getColumn() + 'a' - 1);
+        char endCol = (char) (move.getEndPosition().getColumn() + 'a' - 1);
+
+        return startCol + "" + move.getStartPosition().getRow() + " -> " + endCol + "" + move.getEndPosition().getRow();
     }
 
     private boolean gameIsOver(GameData gameData) {
