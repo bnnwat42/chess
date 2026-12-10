@@ -51,21 +51,30 @@ public class ChessClient implements MessagePasser {
 
         var response = new String[0];
         while (!userState.equals(STATE.QUIT)) {
-            System.out.print("[" + userState + "] >>> ");
-            response = scanner.nextLine().split(" ");
-            if (userState == STATE.LOGGED_OUT) {
-                loggedOutOptions(response);
-            } else if (userState == STATE.LOGGED_IN) {
-                loggedInOptions(response);
-            } else if (userState == STATE.IN_GAME) {
-                gameOptions(response);
-            } else if (userState == STATE.OBSERVING) {
-                observerOptions(response);
+            if (userState == STATE.LOGGED_OUT || userState == STATE.LOGGED_IN) {
+                printState();
+                response = scanner.nextLine().split(" ");
+                if (userState == STATE.LOGGED_OUT) {
+                    loggedOutOptions(response);
+                } else if (userState == STATE.LOGGED_IN) {
+                    loggedInOptions(response);
+                }
+            } else {
+                response = scanner.nextLine().split(" ");
+                if (userState == STATE.IN_GAME) {
+                    gameOptions(response);
+                } else if (userState == STATE.OBSERVING) {
+                    observerOptions(response);
+                }
             }
         }
         if (authToken != null && !authToken.isEmpty()) {
             facade.logoutUser(authToken);
         }
+    }
+
+    private void printState() {
+        System.out.print("[" + userState + "] >>> ");
     }
 
     private void observerOptions(String[] response) {
@@ -151,6 +160,7 @@ public class ChessClient implements MessagePasser {
             return;
         }
         BoardRenderer.renderHighlight(gameData.game(), chessPosition, teamColor);
+        printState();
     }
 
     private void redraw(String[] response) {
@@ -165,6 +175,7 @@ public class ChessClient implements MessagePasser {
             System.out.println("Could not find chess game");
         }
         BoardRenderer.renderBoard(gameData.game(), teamColor);
+        printState();
     }
 
     private void leave(String[] response) {
@@ -207,8 +218,11 @@ public class ChessClient implements MessagePasser {
         }
         if (response.length == 1) {
             HelpRenderer.renderOptions(userState);
+            printState();
+            return;
         }
         HelpRenderer.help(response, userState);
+        printState();
     }
 
     private void loggedInOptions(String[] response) {
@@ -452,15 +466,18 @@ public class ChessClient implements MessagePasser {
     @Override
     public void updateGame(ChessGame game) {
         BoardRenderer.renderBoard(game, teamColor);
+        printState();
     }
 
     @Override
     public void notification(String message) {
         System.out.println(message);
+        printState();
     }
 
     @Override
     public void passError(String message) {
         System.out.println(message);
+        printState();
     }
 }

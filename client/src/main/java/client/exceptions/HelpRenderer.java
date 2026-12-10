@@ -26,9 +26,6 @@ public class HelpRenderer {
             System.out.println("highlight <pos>");
             System.out.println("move <startPos> <endPos>");
         } else if (userState.equals(STATE.OBSERVING)) {
-            System.out.println("quit");
-            System.out.println("help");
-        } else if (userState.equals(STATE.OBSERVING)) {
             System.out.println("help");
             System.out.println("redraw");
             System.out.println("leave");
