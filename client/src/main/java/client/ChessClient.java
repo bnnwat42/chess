@@ -16,7 +16,7 @@ import java.util.ArrayList;
 import java.util.Locale;
 import java.util.Scanner;
 
-public class ChessClient {
+public class ChessClient implements MessagePasser {
     private String userName;
     private STATE userState;
     private String authToken;
@@ -391,7 +391,7 @@ public class ChessClient {
     private void changeState(STATE newState) {
         if (newState == STATE.OBSERVING || newState == STATE.IN_GAME) {
             try {
-                webFacade = new WebSocketFacade(host, port);
+                webFacade = new WebSocketFacade(host, port, this);
                 webFacade.connect(authToken, activeGameId);
             } catch (Exception e) {
                 System.out.println("Error: Could not connect to server");
@@ -402,4 +402,18 @@ public class ChessClient {
     }
 
 
+    @Override
+    public void updateGame(ChessGame game) {
+        BoardRenderer.renderBoard(game, teamColor);
+    }
+
+    @Override
+    public void notification(String message) {
+        System.out.println(message);
+    }
+
+    @Override
+    public void passError(String message) {
+        System.out.println(message);
+    }
 }
