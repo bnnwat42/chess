@@ -10,7 +10,6 @@ import exceptions.UnauthorizedException;
 import io.javalin.websocket.*;
 import model.AuthData;
 import model.GameData;
-import org.eclipse.jetty.websocket.api.Session;
 import org.jetbrains.annotations.NotNull;
 import websocket.commands.UserGameCommand;
 import websocket.messages.ErrorMessage;
@@ -26,15 +25,17 @@ import java.util.Objects;
 
 public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsCloseHandler {
 
-    private SQLAuthDAO authAccess;
-    private SQLGameDAO gameAccess;
+    private final SQLAuthDAO authAccess;
+    private final SQLGameDAO gameAccess;
+
+    //Keys are game IDs, values are array of subscribers
+    final HashMap<Integer, ArrayList<SessionInfo>> connections;
 
     public WebsocketHandler() throws DataAccessException {
         authAccess = new SQLAuthDAO();
         gameAccess = new SQLGameDAO();
 
         connections = new HashMap<>(); //Integer, ArrayList<SessionInfo>
-        openSessions = new ArrayList<>();
     }
 
     @Override
@@ -51,8 +52,6 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         }
     }
 
-    ArrayList<Session> openSessions;
-
     @Override
     public void handleConnect(@NotNull WsConnectContext ctx) {
         ctx.enableAutomaticPings();
@@ -61,20 +60,17 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
     @Override
     public void handleMessage(@NotNull WsMessageContext ctx) {
         synchronized (connections) {
-
             UserGameCommand userCommand = new Gson().fromJson(ctx.message(), UserGameCommand.class);
-            //var connection = new SessionConnection(ctx.session);
 
-            SessionInfo playerSesh = null;
+            SessionInfo playerSesh;
             try {
                 AuthData playerData = authAccess.getAuth(userCommand.getAuthToken());
                 playerSesh = new SessionInfo(ctx.session, playerData);
             } catch (DataAccessException e) {
-                //TODO: Send error message back if non-existent
                 sendError(new SessionInfo(ctx.session, null), e.getMessage());
                 return;
             } catch (UnauthorizedException e) {
-                sendError(new SessionInfo(ctx.session, null), "Unauthroized user, please login.");
+                sendError(new SessionInfo(ctx.session, null), "Unauthorized user, please login.");
                 return;
             }
 
@@ -95,7 +91,7 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
                     case null, default:
                 }
             } catch (NoSuchElementException e) {
-                sendError(playerSesh, "errorMessage: User is not a player in game");
+                sendError(playerSesh, "User is not a player in game");
             } catch (Exception e) {
                 sendError(playerSesh, e.getMessage());
             }
@@ -111,9 +107,6 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         }
     }
 
-    //Keys are game IDs, values are array of subscribers
-    HashMap<Integer, ArrayList<SessionInfo>> connections;
-
     void connectUser(UserGameCommand command, SessionInfo sesh) {
 
         if (!connections.containsKey(command.getGameID())) {
@@ -123,7 +116,7 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
 
         //Check if they are a player, if not, they are an observer
         try {
-            if (!isPlayer(command)) {
+            if (isNotPlayer(command)) {
                 String playerName = authAccess.getAuth(command.getAuthToken()).username();
                 NotificationMessage message = new NotificationMessage(playerName + " is observing.");
                 alertOfNewSubscriber(command, sesh, message);
@@ -141,7 +134,6 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
             alertOfNewSubscriber(command, sesh, message);
         } catch (DataAccessException e) {
             sendError(sesh, "Could not find player and/or game. Please check inputs");
-            return;
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
@@ -149,17 +141,16 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
 
     private void alertOfNewSubscriber(UserGameCommand command, SessionInfo sesh, NotificationMessage message) throws DataAccessException, IOException {
         ChessGame game = gameAccess.getGame(command.getGameID()).game();
-        GameMessage msg = new GameMessage(game);
         notifyOthers(connections.get(command.getGameID()), sesh, message);
 
         sendMessage(sesh, new GameMessage(game));
     }
 
-    private boolean isPlayer(UserGameCommand command) throws DataAccessException {
+    private boolean isNotPlayer(UserGameCommand command) throws DataAccessException {
         GameData gameData = gameAccess.getGame(command.getGameID());
         String userName = authAccess.getAuth(command.getAuthToken()).username();
-        return Objects.equals(gameData.whiteUsername(), userName) ||
-                Objects.equals(gameData.blackUsername(), userName);
+        return !Objects.equals(gameData.whiteUsername(), userName) &&
+                !Objects.equals(gameData.blackUsername(), userName);
     }
 
     private void broadcastMessage(ArrayList<SessionInfo> seshData, ServerMessage message) throws IOException {
@@ -182,9 +173,9 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
     }
 
     private void makeMove(UserGameCommand command, SessionInfo sesh) throws DataAccessException, IOException, InvalidMoveException {
-        //validate they're a player
+        //Validate they're a player
         GameData gameData = gameAccess.getGame(command.getGameID());
-        if (!isPlayer(command)) {
+        if (isNotPlayer(command)) {
             sendError(sesh, "You are not a player, please check you are playing.");
             return;
         } else if (gameIsOver(gameData)) {
@@ -252,9 +243,8 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
     }
 
     private void resign(UserGameCommand command, SessionInfo sesh) throws IOException, DataAccessException {
-        //TODO: Update as game loss
         GameData gameData = gameAccess.getGame(command.getGameID());
-        if (!isPlayer(command)) {
+        if (isNotPlayer(command)) {
             sendError(sesh, "You are not a player, please check you are playing.");
             return;
         } else if (gameIsOver(gameData)) {

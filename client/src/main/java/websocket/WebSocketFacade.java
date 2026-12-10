@@ -13,7 +13,7 @@ import java.net.URI;
 
 public class WebSocketFacade extends Endpoint {
 
-    private Session session;
+    private final Session session;
     private ServerMessage serverMsg;
 
     public WebSocketFacade(String host, int port) throws Exception {
