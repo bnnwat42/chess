@@ -65,10 +65,7 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
 
         SessionInfo playerSesh = null;
         try {
-            AuthData playerData;
-            synchronized (authAccess) {
-                playerData = authAccess.getAuth(userCommand.getAuthToken());
-            }
+            AuthData playerData = authAccess.getAuth(userCommand.getAuthToken());
             playerSesh = new SessionInfo(ctx.session, playerData);
         } catch (DataAccessException e) {
             //TODO: Send error message back if non-existent
@@ -122,10 +119,7 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         //Check if they are a player, if not, they are an observer
         try {
             if (!isPlayer(command)) {
-                String playerName;
-                synchronized (authAccess) {
-                    playerName = authAccess.getAuth(command.getAuthToken()).username();
-                }
+                String playerName = authAccess.getAuth(command.getAuthToken()).username();
                 NotificationMessage message = new NotificationMessage(playerName + " is observing.");
                 alertOfNewSubscriber(command, sesh, message);
                 return;
@@ -137,10 +131,7 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
             throw new RuntimeException(e);
         }
         try {
-            String playerName;
-            synchronized (authAccess) {
-                playerName = authAccess.getAuth(command.getAuthToken()).username();
-            }
+            String playerName = authAccess.getAuth(command.getAuthToken()).username();
             NotificationMessage message = new NotificationMessage(playerName + " has joined.");
             alertOfNewSubscriber(command, sesh, message);
         } catch (DataAccessException e) {
@@ -152,10 +143,7 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
     }
 
     private void alertOfNewSubscriber(UserGameCommand command, SessionInfo sesh, NotificationMessage message) throws DataAccessException, IOException {
-        ChessGame game;
-        synchronized (gameAccess) {
-            game = gameAccess.getGame(command.getGameID()).game();
-        }
+        ChessGame game = gameAccess.getGame(command.getGameID()).game();
         GameMessage msg = new GameMessage(game);
         notifyOthers(connections.get(command.getGameID()), sesh, message);
         sendMessage(sesh, new GameMessage(game));
@@ -172,14 +160,8 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
     }
 
     private boolean isPlayer(UserGameCommand command) throws DataAccessException {
-        GameData gameData;
-        synchronized (gameAccess) {
-            gameData = gameAccess.getGame(command.getGameID());
-        }
-        String userName;
-        synchronized (authAccess) {
-            userName = authAccess.getAuth(command.getAuthToken()).username();
-        }
+        GameData gameData = gameAccess.getGame(command.getGameID());
+        String userName = authAccess.getAuth(command.getAuthToken()).username();
         return Objects.equals(gameData.whiteUsername(), userName) ||
                 Objects.equals(gameData.blackUsername(), userName);
     }
@@ -205,10 +187,7 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
 
     private void makeMove(UserGameCommand command, SessionInfo sesh) throws DataAccessException, IOException, InvalidMoveException {
         //validate they're a player
-        GameData gameData;
-        synchronized (gameAccess) {
-            gameData = gameAccess.getGame(command.getGameID());
-        }
+        GameData gameData = gameAccess.getGame(command.getGameID());
         if (!isPlayer(command)) {
             sendError(sesh, "You are not a player, please check you are playing.");
             return;
@@ -218,14 +197,9 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         }
         //Update positon
         gameData.game().makeMove(command.getMove());
-        synchronized (gameAccess) {
-            gameAccess.updateGame(gameData);
-        }
+        gameAccess.updateGame(gameData);
         //Rebroadcast the board
-        GameMessage gameMessage;
-        synchronized (gameAccess) {
-            gameMessage = new GameMessage(gameAccess.getGame(command.getGameID()).game());
-        }
+        GameMessage gameMessage = new GameMessage(gameAccess.getGame(command.getGameID()).game());
         broadcastMessage(connections.get(command.getGameID()), gameMessage);
         NotificationMessage notification = new NotificationMessage(command.getMove().toString());
         notifyOthers(connections.get(command.getGameID()), sesh, notification);
@@ -256,10 +230,7 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
 
     private void resign(UserGameCommand command, SessionInfo sesh) throws IOException, DataAccessException {
         //TODO: Update as game loss
-        GameData gameData;
-        synchronized (gameAccess) {
-            gameData = gameAccess.getGame(command.getGameID());
-        }
+        GameData gameData = gameAccess.getGame(command.getGameID());
         if (!isPlayer(command)) {
             sendError(sesh, "You are not a player, please check you are playing.");
             return;
@@ -268,17 +239,13 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
             return;
         }
         gameData.game().endGame();
-        synchronized (gameAccess) {
-            gameAccess.updateGame(gameData);
-        }
-        synchronized (authAccess) {
-            if (Objects.equals(gameData.blackUsername(), authAccess.getAuth(command.getAuthToken()).username())) {
-                NotificationMessage notificationMessage = new NotificationMessage("Black resigns. White wins");
-                broadcastMessage(connections.get(command.getGameID()), notificationMessage);
-            } else if (Objects.equals(gameData.whiteUsername(), authAccess.getAuth(command.getAuthToken()).username())) {
-                NotificationMessage notificationMessage = new NotificationMessage("White resigns. Black wins");
-                broadcastMessage(connections.get(command.getGameID()), notificationMessage);
-            }
+        gameAccess.updateGame(gameData);
+        if (Objects.equals(gameData.blackUsername(), authAccess.getAuth(command.getAuthToken()).username())) {
+            NotificationMessage notificationMessage = new NotificationMessage("Black resigns. White wins");
+            broadcastMessage(connections.get(command.getGameID()), notificationMessage);
+        } else if (Objects.equals(gameData.whiteUsername(), authAccess.getAuth(command.getAuthToken()).username())) {
+            NotificationMessage notificationMessage = new NotificationMessage("White resigns. Black wins");
+            broadcastMessage(connections.get(command.getGameID()), notificationMessage);
         }
 
         for (ArrayList<SessionInfo> seshData : connections.values()) {
