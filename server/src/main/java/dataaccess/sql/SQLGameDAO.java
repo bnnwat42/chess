@@ -101,7 +101,8 @@ public class SQLGameDAO implements GameDAO {
     private String jsonBuilder(ChessGame game) {
         var jsonMap = Map.of(
                 "activePlayer", game.getTeamTurn().toString(),
-                "boardState", game.getBoard().serilizeBoard());
+                "boardState", game.getBoard().serilizeBoard(),
+                "gameOver", game.getGameOver());
 
         var serializer = new Gson();
         return serializer.toJson(jsonMap);
@@ -115,7 +116,9 @@ public class SQLGameDAO implements GameDAO {
         String[][] boardString = gson.fromJson(gameMap.get("boardState").toString(), String[][].class);
         ChessBoard gameBoard = deserializeBoard(boardString);
         retrievedGame.setBoard(gameBoard);
-        retrievedGame.setTeamTurn(ChessGame.TeamColor.valueOf(gameMap.get("activePlayer").toString()));
+        if (Objects.equals("true", gameMap.get("gameOver").toString())) {
+            retrievedGame.endGame();
+        }
         return retrievedGame;
     }
 

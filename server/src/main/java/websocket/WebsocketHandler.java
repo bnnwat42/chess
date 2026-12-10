@@ -193,10 +193,10 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
             if (gameData.game().isInStalemate(ChessGame.TeamColor.WHITE) ||
                     gameData.game().isInStalemate(ChessGame.TeamColor.BLACK)) {
                 NotificationMessage notificationMessage = new NotificationMessage("Stalemate. Its a draw.");
-                broadcastMessage(connections.get(command.getGameID()), notification);
+                broadcastMessage(connections.get(command.getGameID()), notificationMessage);
             } else {
                 NotificationMessage notificationMessage = new NotificationMessage("Checkmate. Winner: " + (gameData.game().isInCheckmate(ChessGame.TeamColor.BLACK) ? "white" : "black"));
-                broadcastMessage(connections.get(command.getGameID()), notification);
+                broadcastMessage(connections.get(command.getGameID()), notificationMessage);
             }
         }
     }
@@ -217,8 +217,23 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
     private void resign(UserGameCommand command, SessionInfo sesh) throws IOException, DataAccessException {
         //TODO: Update as game loss
         GameData gameData = gameAccess.getGame(command.getGameID());
+        if (!isPlayer(command)) {
+            sendError(sesh, "You are not a player, please check you are playing.");
+            return;
+        } else if (gameIsOver(gameData)) {
+            sendError(sesh, "Can not resign, game is over.");
+            return;
+        }
         gameData.game().endGame();
+        gameAccess.updateGame(gameData);
+        if (Objects.equals(gameData.blackUsername(), authAccess.getAuth(command.getAuthToken()).username())) {
+            NotificationMessage notificationMessage = new NotificationMessage("Black resigns. White wins");
+            broadcastMessage(connections.get(command.getGameID()), notificationMessage);
+        } else if (Objects.equals(gameData.whiteUsername(), authAccess.getAuth(command.getAuthToken()).username())) {
+            NotificationMessage notificationMessage = new NotificationMessage("White resigns. Black wins");
+            broadcastMessage(connections.get(command.getGameID()), notificationMessage);
+        }
 
-        leaveGame(command, sesh);
+        //leaveGame(command, sesh);
     }
 }
