@@ -69,25 +69,12 @@ public class ChessClient implements MessagePasser {
     }
 
     private void observerOptions(String[] response) {
-        if (response[0].equalsIgnoreCase("help")) {
-            HelpRenderer.help(response, userState);
-        } else if (response[0].equalsIgnoreCase("quit")) {
-            try {
-                webFacade.leave(authToken, activeGameId);
-            } catch (Exception e) {
-                System.out.println("Couldn't connect to server");
-            }
-            activeGameId = -1;
-            teamColor = null;
-            changeState(STATE.LOGGED_IN);
-        } else {
-            GameData gameData = null;
-            try {
-                gameData = facade.getGame(activeGameId);
-            } catch (Exception e) {
-                System.out.println("Could not find chess game");
-            }
-            BoardRenderer.renderBoard(gameData.game(), ChessGame.TeamColor.WHITE);
+        switch (response[0].toLowerCase(Locale.ROOT)) {
+            case "help" -> HelpRenderer.help(response, userState);
+            case "redraw" -> redraw(response);
+            case "highlight" -> highlight(response);
+            case "leave", "quit" -> leave(response);
+            case null, default -> System.out.println("Invalid command");
         }
     }
 
