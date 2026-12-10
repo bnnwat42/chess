@@ -3,8 +3,6 @@ package websocket;
 import chess.ChessGame;
 import chess.InvalidMoveException;
 import com.google.gson.Gson;
-import dataaccess.interfaces.AuthDAO;
-import dataaccess.interfaces.GameDAO;
 import dataaccess.sql.SQLAuthDAO;
 import dataaccess.sql.SQLGameDAO;
 import exceptions.DataAccessException;
@@ -12,9 +10,7 @@ import exceptions.UnauthorizedException;
 import io.javalin.websocket.*;
 import model.AuthData;
 import model.GameData;
-import org.eclipse.jetty.server.session.SessionData;
 import org.jetbrains.annotations.NotNull;
-import server.Server;
 import websocket.commands.UserGameCommand;
 import websocket.messages.ErrorMessage;
 import websocket.messages.GameMessage;
@@ -63,6 +59,8 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
             //TODO: Send error message back if non-existent
             sendError(new SessionInfo(ctx.session, null), e.getMessage());
             return;
+        } catch (UnauthorizedException e) {
+            sendError(new SessionInfo(ctx.session, null), "Unauthroized user, please login.");
         }
 
         try {
@@ -110,17 +108,19 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
             if (!isPlayer(command)) {
                 String playerName = authAccess.getAuth(command.getAuthToken()).username();
                 NotificationMessage message = new NotificationMessage(playerName + " is observing.");
-                altertOthersUpdateConnector(command, sesh, message);
+                alertOfNewSubscriber(command, sesh, message);
+                return;
             }
         } catch (DataAccessException e) {
             sendError(sesh, "Could not find player and/or game. Please check inputs");
+            return;
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
         try {
             String playerName = authAccess.getAuth(command.getAuthToken()).username();
             NotificationMessage message = new NotificationMessage(playerName + " has joined.");
-            altertOthersUpdateConnector(command, sesh, message);
+            alertOfNewSubscriber(command, sesh, message);
         } catch (DataAccessException e) {
             sendError(sesh, "Could not find player and/or game. Please check inputs");
         } catch (IOException e) {
@@ -128,28 +128,41 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         }
     }
 
-    private void altertOthersUpdateConnector(UserGameCommand command, SessionInfo sesh, NotificationMessage message) throws DataAccessException, IOException {
-        for (SessionInfo session : connections.get(command.getGameID())) {
-            if (Objects.equals(session.auth().authToken(), command.getAuthToken())) {
-                ChessGame game = gameAccess.getGame(command.getGameID()).game();
-                GameMessage msg = new GameMessage(game);
-                sendMessage(sesh, msg);
-            } else {
-                sendMessage(session, message);
-            }
-        }
+    private void alertOfNewSubscriber(UserGameCommand command, SessionInfo sesh, NotificationMessage message) throws DataAccessException, IOException {
+        ChessGame game = gameAccess.getGame(command.getGameID()).game();
+        GameMessage msg = new GameMessage(game);
+        notifyOthers(connections.get(command.getGameID()), sesh, message);
+        sendMessage(sesh, new GameMessage(game));
+
+//        for (SessionInfo session : connections.get(command.getGameID())) {
+//            if (Objects.equals(session.auth().authToken(), command.getAuthToken())) {
+//                ChessGame game = gameAccess.getGame(command.getGameID()).game();
+//                GameMessage msg = new GameMessage(game);
+//                sendMessage(sesh, msg);
+//            } else {
+//                sendMessage(session, message);
+//            }
+//        }
     }
 
     private boolean isPlayer(UserGameCommand command) throws DataAccessException {
         GameData gameData = gameAccess.getGame(command.getGameID());
         String userName = authAccess.getAuth(command.getAuthToken()).username();
-        return !Objects.equals(gameData.whiteUsername(), userName) &&
-                !Objects.equals(gameData.blackUsername(), userName);
+        return Objects.equals(gameData.whiteUsername(), userName) ||
+                Objects.equals(gameData.blackUsername(), userName);
     }
 
     private void broadcastMessage(ArrayList<SessionInfo> seshData, ServerMessage message) throws IOException {
         for (SessionInfo sesh : seshData) {
             sendMessage(sesh, message);
+        }
+    }
+
+    private void notifyOthers(ArrayList<SessionInfo> seshData, SessionInfo notifier, ServerMessage message) throws IOException {
+        for (SessionInfo sesh : seshData) {
+            if (!Objects.equals(sesh, notifier)) {
+                sendMessage(sesh, message);
+            }
         }
     }
 
@@ -162,7 +175,11 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         //validate they're a player
         GameData gameData = gameAccess.getGame(command.getGameID());
         if (!isPlayer(command)) {
-            throw new UnauthorizedException();
+            sendError(sesh, "You are not a player, please check you are playing.");
+            return;
+        } else if (gameIsOver(gameData)) {
+            sendError(sesh, "Can not make move, game is over.");
+            return;
         }
         //Update positon
         gameData.game().makeMove(command.getMove());
@@ -170,6 +187,26 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         //Rebroadcast the board
         GameMessage gameMessage = new GameMessage(gameAccess.getGame(command.getGameID()).game());
         broadcastMessage(connections.get(command.getGameID()), gameMessage);
+        if (gameIsOver(gameData)) {
+            if (gameData.game().isInStalemate(ChessGame.TeamColor.WHITE) ||
+                    gameData.game().isInStalemate(ChessGame.TeamColor.BLACK)) {
+                NotificationMessage notification = new NotificationMessage("Stalemate. Its a draw.");
+                notifyOthers(connections.get(command.getGameID()), sesh, notification);
+            } else {
+                NotificationMessage notification = new NotificationMessage("Checkamte. Winner: " + (gameData.game().isInCheckmate(ChessGame.TeamColor.BLACK) ? "white" : "black"));
+                notifyOthers(connections.get(command.getGameID()), sesh, notification);
+            }
+        } else {
+            NotificationMessage notification = new NotificationMessage(command.getMove().toString());
+            notifyOthers(connections.get(command.getGameID()), sesh, notification);
+        }
+    }
+
+    private boolean gameIsOver(GameData gameData) {
+        return gameData.game().isInStalemate(ChessGame.TeamColor.WHITE) ||
+                gameData.game().isInStalemate(ChessGame.TeamColor.BLACK) ||
+                gameData.game().isInCheckmate(ChessGame.TeamColor.WHITE) ||
+                gameData.game().isInCheckmate(ChessGame.TeamColor.BLACK);
     }
 
     private void leaveGame(UserGameCommand command, SessionInfo sesh) throws IOException {
