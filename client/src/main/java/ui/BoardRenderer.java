@@ -47,7 +47,7 @@ public class BoardRenderer {
             renderBoard(game, color);
             return;
         }
-        Collection<ChessMove> moves = chessPiece.pieceMoves(board, position);
+        Collection<ChessMove> moves = game.validMoves(position);
         ArrayList<ChessPosition> positions = new ArrayList<ChessPosition>();
         for (ChessMove move : moves) {
             positions.add(move.getEndPosition());
