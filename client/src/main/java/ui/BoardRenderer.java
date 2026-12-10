@@ -1,9 +1,9 @@
 package ui;
 
-import chess.ChessBoard;
-import chess.ChessGame;
-import chess.ChessPiece;
-import chess.ChessPosition;
+import chess.*;
+
+import java.util.ArrayList;
+import java.util.Collection;
 
 import static java.lang.Math.abs;
 
@@ -38,7 +38,62 @@ public class BoardRenderer {
             System.out.println(" " + (i + 1) + " " + EscapeSequences.RESET_BG_COLOR);
         }
         renderFileBar(isBlack);
+    }
 
+    public static void renderHighlight(ChessGame game, ChessPosition position, ChessGame.TeamColor color) {
+        ChessBoard board = game.getBoard();
+        ChessPiece chessPiece = board.getPiece(position);
+        if (chessPiece == null) {
+            renderBoard(game, color);
+            return;
+        }
+        Collection<ChessMove> moves = chessPiece.pieceMoves(board, position);
+        ArrayList<ChessPosition> positions = new ArrayList<ChessPosition>();
+        for (ChessMove move : moves) {
+            positions.add(move.getEndPosition());
+        }
+
+        boolean isBlack = color == ChessGame.TeamColor.BLACK;
+
+        renderFileBar(isBlack);
+
+        for (int i = 0; i < 8; i++) {
+            int rank = isBlack ? i + 1 : 8 - i;
+            System.out.print(EscapeSequences.SET_BG_COLOR_BLACK +
+                    EscapeSequences.SET_TEXT_COLOR_WHITE + " " + (rank) + " ");
+            for (int j = 0; j < 8; j++) {
+                int file = isBlack ? 8 - j : j + 1;
+                System.out.print(backgroundHighlight(positions, i, j));
+                ChessPiece piece = board.getPiece(new ChessPosition(rank, file));
+                if (piece == null) {
+                    System.out.print("   ");
+                } else {
+                    System.out.print(convertPiece(piece));
+                }
+
+            }
+            System.out.print(EscapeSequences.SET_BG_COLOR_BLACK + EscapeSequences.SET_TEXT_COLOR_WHITE);
+            System.out.println(" " + (i + 1) + " " + EscapeSequences.RESET_BG_COLOR);
+        }
+        renderFileBar(isBlack);
+    }
+
+    private static String backgroundHighlight(ArrayList<ChessPosition> positions, int i, int j) {
+        for (ChessPosition pos : positions) {
+            if (pos.getRow() == i && pos.getColumn() == j) {
+                positions.remove(pos);
+                if ((i + j) % 2 == 1) {
+                    return EscapeSequences.SET_BG_COLOR_DARK_GREEN;
+                } else {
+                    return EscapeSequences.SET_BG_COLOR_GREEN;
+                }
+            }
+        }
+        if ((i + j) % 2 == 1) {
+            return EscapeSequences.SET_BG_COLOR_GREY;
+        } else {
+            return EscapeSequences.SET_BG_COLOR_LIGHT_GREY;
+        }
     }
 
     private static void renderFileBar(boolean isBlack) {

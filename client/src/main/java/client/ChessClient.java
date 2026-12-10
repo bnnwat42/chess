@@ -1,6 +1,7 @@
 package client;
 
 import chess.ChessGame;
+import chess.ChessPosition;
 import model.GameData;
 import model.UserData;
 import org.slf4j.Logger;
@@ -26,6 +27,7 @@ public class ChessClient implements MessagePasser {
     int activeGameId = -1;
     ChessGame.TeamColor teamColor = null;
     String host;
+    GameData currentGame;
     int port;
 
     public ChessClient(String host, int port) {
@@ -84,11 +86,22 @@ public class ChessClient implements MessagePasser {
     }
 
     private void gameOptions(String[] response) {
+        GameData gameData = null;
+
         switch (response[0].toLowerCase(Locale.ROOT)) {
             case "help":
+                if (response.length != 2 && response.length != 1) {
+                    break;
+                }
+                if (response.length == 1) {
+                    renderOptions();
+                }
                 help(response);
                 break;
             case "resign":
+                if (response.length != 1) {
+                    break;
+                }
                 try {
                     webFacade.resign(authToken, activeGameId);
                 } catch (Exception e) {
@@ -99,6 +112,9 @@ public class ChessClient implements MessagePasser {
                 changeState(STATE.LOGGED_IN);
                 break;
             case "leave":
+                if (response.length != 1) {
+                    break;
+                }
                 try {
                     webFacade.quit(authToken, activeGameId);
                 } catch (Exception e) {
@@ -108,14 +124,44 @@ public class ChessClient implements MessagePasser {
                 teamColor = null;
                 changeState(STATE.LOGGED_IN);
                 break;
-            case null, default:
-                GameData gameData = null;
+            case "redraw":
+                if (response.length != 1) {
+                    break;
+                }
                 try {
                     gameData = facade.getGame(activeGameId);
                 } catch (Exception e) {
                     System.out.println("Could not find chess game");
                 }
                 BoardRenderer.renderBoard(gameData.game(), teamColor);
+                break;
+            case "highlight":
+                if (response.length != 2) {
+                    break;
+                }
+                try {
+                    gameData = facade.getGame(activeGameId);
+                } catch (Exception e) {
+                    System.out.println("Could not find chess game");
+                }
+                ChessPosition chessPosition = extractPosition(response[1]);
+                if (chessPosition == null) {
+                    break;
+                }
+                BoardRenderer.renderHighlight(gameData.game(), chessPosition, teamColor);
+                break;
+            case "move":
+                //TODO: Make move
+                break;
+            case null, default:
+                System.out.println("Invalid command");
+//                GameData gameData = null;
+//                try {
+//                    gameData = facade.getGame(activeGameId);
+//                } catch (Exception e) {
+//                    System.out.println("Could not find chess game");
+//                }
+//                BoardRenderer.renderBoard(gameData.game(), teamColor);
                 break;
         }
     }
@@ -399,6 +445,24 @@ public class ChessClient implements MessagePasser {
         }
         userState = newState;
         renderOptions();
+    }
+
+    private ChessPosition extractPosition(String strPos) {
+        if (strPos.length() != 2) {
+            System.out.println("Enter a valid position please");
+            return null;
+        }
+
+        strPos = strPos.toLowerCase(Locale.ROOT);
+        char letter = strPos.charAt(0);
+        char num = strPos.charAt(1);
+
+        if (letter < 'a' || letter > 'h' || num < '1' || num > '8') {
+            System.out.println("Enter a valid position please");
+            return null;
+        }
+
+        return new ChessPosition(num - '1' + 1, letter - 'a' + 1);
     }
 
 
