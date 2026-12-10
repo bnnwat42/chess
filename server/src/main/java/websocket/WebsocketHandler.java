@@ -41,23 +41,13 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
 
     @Override
     public void handleClose(@NotNull WsCloseContext ctx) {
+        //Inform all subscribers the person has left
         synchronized (connections) {
-            for (var entry : connections.entrySet()) {
-                int gameID = entry.getKey();
-                ArrayList<SessionInfo> sessions = entry.getValue();
-
-                for (SessionInfo sesh : sessions) {
-                    if (sesh.session() == ctx.session) {
-                        try {
-                            var command = new UserGameCommand(
-                                    UserGameCommand.CommandType.LEAVE,
-                                    sesh.auth().authToken(), gameID);
-                            leaveGame(command, sesh);
-                        } catch (IOException | DataAccessException e) {
-                            System.out.println("Could not leave");
-                        }
-                        break;
-                    }
+            for (int i : connections.keySet()) {
+                ArrayList<SessionInfo> sessions = connections.get(i);
+                sessions.removeIf(sesh -> ctx.session == sesh.session());
+                if (sessions.isEmpty()) {
+                    connections.remove(i);
                 }
             }
         }
