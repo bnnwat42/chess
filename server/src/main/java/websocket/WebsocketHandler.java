@@ -39,7 +39,6 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
 
     @Override
     public void handleClose(@NotNull WsCloseContext ctx) {
-        System.out.println("Connection closed");
         //Inform all subscribers the person has left
         synchronized (connections) {
             for (int i : connections.keySet()) {
@@ -56,7 +55,6 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
 
     @Override
     public void handleConnect(@NotNull WsConnectContext ctx) {
-        System.out.println("Connection open");
         ctx.enableAutomaticPings();
     }
 
@@ -193,9 +191,9 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
             sendError(sesh, "Can not make move, game is over.");
             return;
         } else if (gameData.game().getTeamTurn() == ChessGame.TeamColor.BLACK &&
-                Objects.equals(authAccess.getAuth(command.getAuthToken()).username(), gameData.whiteUsername()) ||
+                Objects.equals(sesh.auth().username(), gameData.whiteUsername()) ||
                 gameData.game().getTeamTurn() == ChessGame.TeamColor.WHITE &&
-                        Objects.equals(authAccess.getAuth(command.getAuthToken()).username(), gameData.blackUsername())) {
+                        Objects.equals(sesh.auth().username(), gameData.blackUsername())) {
             sendError(sesh, "Not your turn");
             return;
         }
@@ -226,7 +224,23 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         return gameData.game().getGameOver();
     }
 
-    private void leaveGame(UserGameCommand command, SessionInfo sesh) throws IOException {
+    private void leaveGame(UserGameCommand command, SessionInfo sesh) throws IOException, DataAccessException {
+
+        GameData gameData = gameAccess.getGame(command.getGameID());
+
+        if (Objects.equals(gameData.blackUsername(), sesh.auth().username())) {
+            gameAccess.updateGame(new GameData(gameData.gameID(),
+                    gameData.whiteUsername(),
+                    null,
+                    gameData.gameName(),
+                    gameData.game()));
+        } else if (Objects.equals(gameData.whiteUsername(), sesh.auth().username())) {
+            gameAccess.updateGame(new GameData(gameData.gameID(),
+                    null,
+                    gameData.blackUsername(),
+                    gameData.gameName(),
+                    gameData.game()));
+        }
 
         for (ArrayList<SessionInfo> seshData : connections.values()) {
             if (seshData.remove(sesh)) {
