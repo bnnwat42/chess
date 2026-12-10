@@ -192,7 +192,14 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         } else if (gameIsOver(gameData)) {
             sendError(sesh, "Can not make move, game is over.");
             return;
+        } else if (gameData.game().getTeamTurn() == ChessGame.TeamColor.BLACK &&
+                Objects.equals(authAccess.getAuth(command.getAuthToken()).username(), gameData.whiteUsername()) ||
+                gameData.game().getTeamTurn() == ChessGame.TeamColor.WHITE &&
+                        Objects.equals(authAccess.getAuth(command.getAuthToken()).username(), gameData.blackUsername())) {
+            sendError(sesh, "Not your turn");
+            return;
         }
+
         //Update positon
         gameData.game().makeMove(command.getMove());
         gameAccess.updateGame(gameData);
