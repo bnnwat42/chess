@@ -5,15 +5,10 @@ import chess.ChessMove;
 import chess.ChessPosition;
 import model.GameData;
 import model.UserData;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import ui.BoardRenderer;
 import ui.EscapeSequences;
 import websocket.WebSocketFacade;
-import websocket.commands.UserGameCommand;
 
-import java.sql.Connection;
-import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Locale;
 import java.util.Scanner;
@@ -37,15 +32,11 @@ public class ChessClient implements MessagePasser {
         facade = new ServerFacade(host, port);
         this.host = host;
         this.port = port;
+        scanner = new Scanner(System.in);
     }
 
     public ChessClient() {
-        this.host = "localhost";
-        this.port = 8080;
-        userName = null;
-        userState = STATE.LOGGED_OUT;
-        facade = new ServerFacade(host, port);
-        scanner = new Scanner(System.in);
+        this("localhost", 8080);
     }
 
     public void serviceLoop() {
@@ -89,91 +80,123 @@ public class ChessClient implements MessagePasser {
     }
 
     private void gameOptions(String[] response) {
-        GameData gameData = null;
 
         switch (response[0].toLowerCase(Locale.ROOT)) {
             case "help":
-                if (response.length != 2 && response.length != 1) {
-                    break;
-                }
-                if (response.length == 1) {
-                    renderOptions();
-                }
-                help(response);
+                playerHelp(response);
                 break;
             case "resign":
-                if (response.length != 1) {
-                    break;
-                }
-                try {
-                    webFacade.resign(authToken, activeGameId);
-                } catch (Exception e) {
-                    System.out.println("Error: Could not connect to server");
-                }
-                activeGameId = -1;
-                teamColor = null;
-                changeState(STATE.LOGGED_IN);
+                resign(response);
                 break;
             case "leave":
-                if (response.length != 1) {
-                    break;
-                }
-                try {
-                    webFacade.quit(authToken, activeGameId);
-                } catch (Exception e) {
-                    System.out.println("Error: Could not connect to server");
-                }
-                activeGameId = -1;
-                teamColor = null;
-                changeState(STATE.LOGGED_IN);
+                leave(response);
                 break;
             case "redraw":
-                if (response.length != 1) {
-                    break;
-                }
-                try {
-                    gameData = facade.getGame(activeGameId);
-                } catch (Exception e) {
-                    System.out.println("Could not find chess game");
-                }
-                BoardRenderer.renderBoard(gameData.game(), teamColor);
+                redraw(response);
                 break;
             case "highlight":
-                if (response.length != 2) {
-                    break;
-                }
-                try {
-                    gameData = facade.getGame(activeGameId);
-                } catch (Exception e) {
-                    System.out.println("Could not find chess game");
-                }
-                ChessPosition chessPosition = extractPosition(response[1]);
-                if (chessPosition == null) {
-                    System.out.println("Invalid position. Please check inputs.");
-                    break;
-                }
-                BoardRenderer.renderHighlight(gameData.game(), chessPosition, teamColor);
+                highlight(response);
                 break;
             case "move":
-                if (response.length != 3) {
-                    break;
-                }
-                ChessPosition startPos = extractPosition(response[1]);
-                ChessPosition endPos = extractPosition(response[2]);
-                if (startPos == null || endPos == null) {
-                    System.out.println("Invalid position. Please check inputs.");
-                    break;
-                }
-                try {
-                    webFacade.makeMove(authToken, currentGame.gameID(), new ChessMove(startPos, endPos, null));
-                } catch (Exception e) {
-                    System.out.println("Could not find chess game");
-                }
+                move(response);
                 break;
             case null, default:
                 System.out.println("Invalid command");
                 break;
         }
+    }
+
+    private void move(String[] response) {
+        if (response.length != 3) {
+            System.out.println("Invalid number of arguments");
+            return;
+        }
+        ChessPosition startPos = extractPosition(response[1]);
+        ChessPosition endPos = extractPosition(response[2]);
+        if (startPos == null || endPos == null) {
+            System.out.println("Invalid position. Please check inputs.");
+            return;
+        }
+        try {
+            webFacade.makeMove(authToken, activeGameId, new ChessMove(startPos, endPos, null));
+        } catch (Exception e) {
+            System.out.println("Could not find chess game");
+        }
+    }
+
+    private void highlight(String[] response) {
+        GameData gameData = null;
+
+        if (response.length != 2) {
+            System.out.println("Invalid number of arguments");
+            return;
+        }
+        try {
+            gameData = facade.getGame(activeGameId);
+        } catch (Exception e) {
+            System.out.println("Could not find chess game");
+        }
+        ChessPosition chessPosition = extractPosition(response[1]);
+        if (chessPosition == null) {
+            System.out.println("Invalid position. Please check inputs.");
+            return;
+        }
+        BoardRenderer.renderHighlight(gameData.game(), chessPosition, teamColor);
+    }
+
+    private void redraw(String[] response) {
+        GameData gameData = null;
+        if (response.length != 1) {
+            System.out.println("Invalid number of arguments");
+            return;
+        }
+        try {
+            gameData = facade.getGame(activeGameId);
+        } catch (Exception e) {
+            System.out.println("Could not find chess game");
+        }
+        BoardRenderer.renderBoard(gameData.game(), teamColor);
+    }
+
+    private void leave(String[] response) {
+        if (response.length != 1) {
+            System.out.println("Invalid number of arguments");
+            return;
+        }
+        try {
+            webFacade.quit(authToken, activeGameId);
+        } catch (Exception e) {
+            System.out.println("Error: Could not connect to server");
+        }
+        activeGameId = -1;
+        teamColor = null;
+        changeState(STATE.LOGGED_IN);
+    }
+
+    private void resign(String[] response) {
+        if (response.length != 1) {
+            System.out.println("Invalid number of arguments");
+            return;
+        }
+        try {
+            webFacade.resign(authToken, activeGameId);
+        } catch (Exception e) {
+            System.out.println("Error: Could not connect to server");
+        }
+        activeGameId = -1;
+        teamColor = null;
+        changeState(STATE.LOGGED_IN);
+    }
+
+    private void playerHelp(String[] response) {
+        if (response.length != 2 && response.length != 1) {
+            System.out.println("Invalid number of arguments");
+            return;
+        }
+        if (response.length == 1) {
+            renderOptions();
+        }
+        help(response);
     }
 
     private void loggedInOptions(String[] response) {
@@ -457,6 +480,8 @@ public class ChessClient implements MessagePasser {
                 userState = newState;
             } catch (Exception e) {
                 System.out.println("Error: Could not connect to server");
+                activeGameId = -1;
+                teamColor = null;
             }
         } else {
             userState = newState;
