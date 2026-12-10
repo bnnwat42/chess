@@ -10,6 +10,7 @@ import exceptions.UnauthorizedException;
 import io.javalin.websocket.*;
 import model.AuthData;
 import model.GameData;
+import org.eclipse.jetty.websocket.api.Session;
 import org.jetbrains.annotations.NotNull;
 import websocket.commands.UserGameCommand;
 import websocket.messages.ErrorMessage;
@@ -29,28 +30,29 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
     private SQLGameDAO gameAccess;
 
     public WebsocketHandler() throws DataAccessException {
-        connections = new HashMap<>(); //Integer, ArrayList<SessionInfo>
         authAccess = new SQLAuthDAO();
         gameAccess = new SQLGameDAO();
+
+        connections = new HashMap<>(); //Integer, ArrayList<SessionInfo>
+        openSessions = new ArrayList<>();
     }
 
     @Override
     public void handleClose(@NotNull WsCloseContext ctx) {
         System.out.println("Connection closed");
         //Inform all subscribers the person has left
-        for (int i : connections.keySet()) {
-            ArrayList<SessionInfo> sessions = connections.get(i);
-            for (SessionInfo sesh : sessions) {
-                if (Objects.equals(sesh.session(), ctx.session)) {
-                    sessions.remove(sesh);
+        synchronized (connections) {
+            for (int i : connections.keySet()) {
+                ArrayList<SessionInfo> sessions = connections.get(i);
+                sessions.removeIf(sesh -> ctx.session == sesh.session());
+                if (sessions.isEmpty()) {
+                    connections.remove(i);
                 }
             }
-            if (sessions.isEmpty()) {
-                connections.remove(i);
-            }
         }
-
     }
+
+    ArrayList<Session> openSessions;
 
     @Override
     public void handleConnect(@NotNull WsConnectContext ctx) {
@@ -60,42 +62,45 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
 
     @Override
     public void handleMessage(@NotNull WsMessageContext ctx) {
-        UserGameCommand userCommand = new Gson().fromJson(ctx.message(), UserGameCommand.class);
-        //var connection = new SessionConnection(ctx.session);
+        synchronized (connections) {
 
-        SessionInfo playerSesh = null;
-        try {
-            AuthData playerData = authAccess.getAuth(userCommand.getAuthToken());
-            playerSesh = new SessionInfo(ctx.session, playerData);
-        } catch (DataAccessException e) {
-            //TODO: Send error message back if non-existent
-            sendError(new SessionInfo(ctx.session, null), e.getMessage());
-            return;
-        } catch (UnauthorizedException e) {
-            sendError(new SessionInfo(ctx.session, null), "Unauthroized user, please login.");
-            return;
-        }
+            UserGameCommand userCommand = new Gson().fromJson(ctx.message(), UserGameCommand.class);
+            //var connection = new SessionConnection(ctx.session);
 
-        try {
-            switch (userCommand.getCommandType()) {
-                case CONNECT:
-                    connectUser(userCommand, playerSesh);
-                    break;
-                case MAKE_MOVE:
-                    makeMove(userCommand, playerSesh);
-                    break;
-                case LEAVE:
-                    leaveGame(userCommand, playerSesh);
-                    break;
-                case RESIGN:
-                    resign(userCommand, playerSesh);
-                    break;
-                case null, default:
+            SessionInfo playerSesh = null;
+            try {
+                AuthData playerData = authAccess.getAuth(userCommand.getAuthToken());
+                playerSesh = new SessionInfo(ctx.session, playerData);
+            } catch (DataAccessException e) {
+                //TODO: Send error message back if non-existent
+                sendError(new SessionInfo(ctx.session, null), e.getMessage());
+                return;
+            } catch (UnauthorizedException e) {
+                sendError(new SessionInfo(ctx.session, null), "Unauthroized user, please login.");
+                return;
             }
-        } catch (NoSuchElementException e) {
-            sendError(playerSesh, "errorMessage: User is not a player in game");
-        } catch (Exception e) {
-            sendError(playerSesh, e.getMessage());
+
+            try {
+                switch (userCommand.getCommandType()) {
+                    case CONNECT:
+                        connectUser(userCommand, playerSesh);
+                        break;
+                    case MAKE_MOVE:
+                        makeMove(userCommand, playerSesh);
+                        break;
+                    case LEAVE:
+                        leaveGame(userCommand, playerSesh);
+                        break;
+                    case RESIGN:
+                        resign(userCommand, playerSesh);
+                        break;
+                    case null, default:
+                }
+            } catch (NoSuchElementException e) {
+                sendError(playerSesh, "errorMessage: User is not a player in game");
+            } catch (Exception e) {
+                sendError(playerSesh, e.getMessage());
+            }
         }
     }
 
@@ -112,10 +117,12 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
     HashMap<Integer, ArrayList<SessionInfo>> connections;
 
     void connectUser(UserGameCommand command, SessionInfo sesh) {
+
         if (!connections.containsKey(command.getGameID())) {
             connections.put(command.getGameID(), new ArrayList<>());
         }
         connections.get(command.getGameID()).add(sesh);
+
         //Check if they are a player, if not, they are an observer
         try {
             if (!isPlayer(command)) {
@@ -146,17 +153,8 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         ChessGame game = gameAccess.getGame(command.getGameID()).game();
         GameMessage msg = new GameMessage(game);
         notifyOthers(connections.get(command.getGameID()), sesh, message);
-        sendMessage(sesh, new GameMessage(game));
 
-//        for (SessionInfo session : connections.get(command.getGameID())) {
-//            if (Objects.equals(session.auth().authToken(), command.getAuthToken())) {
-//                ChessGame game = gameAccess.getGame(command.getGameID()).game();
-//                GameMessage msg = new GameMessage(game);
-//                sendMessage(sesh, msg);
-//            } else {
-//                sendMessage(session, message);
-//            }
-//        }
+        sendMessage(sesh, new GameMessage(game));
     }
 
     private boolean isPlayer(UserGameCommand command) throws DataAccessException {
@@ -199,6 +197,7 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         gameData.game().makeMove(command.getMove());
         gameAccess.updateGame(gameData);
         //Rebroadcast the board
+
         GameMessage gameMessage = new GameMessage(gameAccess.getGame(command.getGameID()).game());
         broadcastMessage(connections.get(command.getGameID()), gameMessage);
         NotificationMessage notification = new NotificationMessage(command.getMove().toString());
@@ -213,6 +212,7 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
                 broadcastMessage(connections.get(command.getGameID()), notificationMessage);
             }
         }
+
     }
 
     private boolean gameIsOver(GameData gameData) {
@@ -220,11 +220,13 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
     }
 
     private void leaveGame(UserGameCommand command, SessionInfo sesh) throws IOException {
+
         for (ArrayList<SessionInfo> seshData : connections.values()) {
             if (seshData.remove(sesh)) {
                 NotificationMessage notificaiton = new NotificationMessage(sesh.auth().username() + " has left");
                 broadcastMessage(seshData, notificaiton);
             }
+
         }
     }
 
@@ -240,6 +242,7 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         }
         gameData.game().endGame();
         gameAccess.updateGame(gameData);
+
         if (Objects.equals(gameData.blackUsername(), authAccess.getAuth(command.getAuthToken()).username())) {
             NotificationMessage notificationMessage = new NotificationMessage("Black resigns. White wins");
             broadcastMessage(connections.get(command.getGameID()), notificationMessage);
@@ -252,4 +255,5 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
             seshData.remove(sesh);
         }
     }
+
 }
