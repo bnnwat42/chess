@@ -89,11 +89,21 @@ public class ChessClient {
                 help(response);
                 break;
             case "resign":
-                webFacade.resign(authToken, activeGameId);
+                try {
+                    webFacade.resign(authToken, activeGameId);
+                } catch (Exception e) {
+                    System.out.println("Error: Could not connect to server");
+                }
+                activeGameId = -1;
                 teamColor = null;
                 changeState(STATE.LOGGED_IN);
                 break;
-            case "quit":
+            case "leave":
+                try {
+                    webFacade.quit(authToken, activeGameId);
+                } catch (Exception e) {
+                    System.out.println("Error: Could not connect to server");
+                }
                 activeGameId = -1;
                 teamColor = null;
                 changeState(STATE.LOGGED_IN);
@@ -384,7 +394,7 @@ public class ChessClient {
                 webFacade = new WebSocketFacade(host, port);
                 webFacade.connect(authToken, activeGameId);
             } catch (Exception e) {
-                System.out.println("Could not connect to server, try again later");
+                System.out.println("Error: Could not connect to server");
             }
         }
         userState = newState;

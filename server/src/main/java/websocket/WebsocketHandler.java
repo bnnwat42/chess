@@ -12,6 +12,7 @@ import exceptions.UnauthorizedException;
 import io.javalin.websocket.*;
 import model.AuthData;
 import model.GameData;
+import org.eclipse.jetty.server.session.SessionData;
 import org.jetbrains.annotations.NotNull;
 import websocket.commands.UserGameCommand;
 import websocket.messages.ServerMessage;
@@ -26,10 +27,10 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
     private SQLAuthDAO authAccess;
     private SQLGameDAO gameAccess;
 
-    public WebsocketHandler(@NotNull AuthDAO authAccess, @NotNull GameDAO gameAccess) {
+    public WebsocketHandler() throws DataAccessException {
         connections = new HashMap<>(); //Integer, ArrayList<SessionInfo>
-        authAccess = authAccess;
-        gameAccess = gameAccess;
+        authAccess = new SQLAuthDAO();
+        gameAccess = new SQLGameDAO();
     }
 
     @Override
@@ -96,8 +97,18 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         connections.get(command.getGameID()).add(sesh);
         try {
             String playerName = authAccess.getAuth(command.getAuthToken()).username();
-            System.out.println(playerName + " has joined.");
+            ServerMessage message = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, playerName + " has joined.");
+            for (SessionInfo session : connections.get(command.getGameID())) {
+                if (Objects.equals(session.auth().authToken(), command.getAuthToken())) {
+                    ChessGame game = gameAccess.getGame(command.getGameID()).game();
+                    broadcastLoad(session, game);
+                } else {
+                    sendMessage(session, new Gson().toJson(message));
+                }
+            }
         } catch (DataAccessException e) {
+            throw new RuntimeException(e);
+        } catch (IOException e) {
             throw new RuntimeException(e);
         }
     }
@@ -107,6 +118,15 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         for (SessionInfo sesh : seshData) {
             sesh.session().getRemote().sendString(new Gson().toJson(message));
         }
+    }
+
+    private void broadcastLoad(SessionInfo sesh, ChessGame game) throws IOException {
+        ServerMessage msg = new ServerMessage(ServerMessage.ServerMessageType.LOAD_GAME, new Gson().toJson(game));
+        sendMessage(sesh, new Gson().toJson(msg));
+    }
+
+    private void sendMessage(SessionInfo sesh, String msg) throws IOException {
+        sesh.session().getRemote().sendString(msg);
     }
 
     private void makeMove(UserGameCommand command, SessionInfo sesh) throws DataAccessException, IOException, InvalidMoveException {

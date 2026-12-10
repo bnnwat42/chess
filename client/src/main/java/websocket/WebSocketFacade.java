@@ -45,8 +45,12 @@ public class WebSocketFacade extends Endpoint {
         sendCommand(new UserGameCommand(UserGameCommand.CommandType.CONNECT, authToken, gameId));
     }
 
-    public void resign(String authToken, int gameId) {
+    public void resign(String authToken, int gameId) throws Exception {
+        sendCommand(new UserGameCommand(UserGameCommand.CommandType.RESIGN, authToken, gameId));
+    }
 
+    public void quit(String authToken, int gameId) throws Exception {
+        sendCommand(new UserGameCommand(UserGameCommand.CommandType.LEAVE, authToken, gameId));
     }
 
     //Required for endpoint
