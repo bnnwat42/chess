@@ -14,7 +14,11 @@ import model.AuthData;
 import model.GameData;
 import org.eclipse.jetty.server.session.SessionData;
 import org.jetbrains.annotations.NotNull;
+import server.Server;
 import websocket.commands.UserGameCommand;
+import websocket.messages.ErrorMessage;
+import websocket.messages.GameMessage;
+import websocket.messages.NotificationMessage;
 import websocket.messages.ServerMessage;
 
 import java.io.IOException;
@@ -36,7 +40,7 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
     @Override
     public void handleClose(@NotNull WsCloseContext ctx) throws Exception {
         System.out.println("Connection closed");
-        //Inform all listners the person has left
+        //Inform all subscribers the person has left
     }
 
     @Override
@@ -82,12 +86,11 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
     }
 
     private void sendError(SessionInfo sesh, Exception e) throws IOException {
-        ServerMessage errorMessage = new ServerMessage(ServerMessage.ServerMessageType.ERROR, e.getMessage());
-        sesh.session().getRemote().sendString(new Gson().toJson(errorMessage));
-
+        ErrorMessage errorMessage = new ErrorMessage(e.getMessage());
+        sendMessage(sesh, errorMessage);
     }
 
-    //Keys are game IDs, values are array of listeners
+    //Keys are game IDs, values are array of subscribers
     HashMap<Integer, ArrayList<SessionInfo>> connections;
 
     void connectUser(UserGameCommand command, SessionInfo sesh) {
@@ -97,13 +100,14 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         connections.get(command.getGameID()).add(sesh);
         try {
             String playerName = authAccess.getAuth(command.getAuthToken()).username();
-            ServerMessage message = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, playerName + " has joined.");
+            NotificationMessage message = new NotificationMessage(playerName + " has joined.");
             for (SessionInfo session : connections.get(command.getGameID())) {
                 if (Objects.equals(session.auth().authToken(), command.getAuthToken())) {
                     ChessGame game = gameAccess.getGame(command.getGameID()).game();
-                    broadcastLoad(session, game);
+                    GameMessage msg = new GameMessage(game);
+                    sendMessage(sesh, msg);
                 } else {
-                    sendMessage(session, new Gson().toJson(message));
+                    sendMessage(session, message);
                 }
             }
         } catch (DataAccessException e) {
@@ -113,20 +117,15 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         }
     }
 
-    private void broadcastMessage(ServerMessage.ServerMessageType type, String msg, ArrayList<SessionInfo> seshData) throws IOException {
-        ServerMessage message = new ServerMessage(type, msg);
+    private void broadcastMessage(ArrayList<SessionInfo> seshData, ServerMessage message) throws IOException {
         for (SessionInfo sesh : seshData) {
-            sesh.session().getRemote().sendString(new Gson().toJson(message));
+            sendMessage(sesh, message);
         }
     }
 
-    private void broadcastLoad(SessionInfo sesh, ChessGame game) throws IOException {
-        ServerMessage msg = new ServerMessage(ServerMessage.ServerMessageType.LOAD_GAME, new Gson().toJson(game));
-        sendMessage(sesh, new Gson().toJson(msg));
-    }
-
-    private void sendMessage(SessionInfo sesh, String msg) throws IOException {
-        sesh.session().getRemote().sendString(msg);
+    private void sendMessage(SessionInfo sesh, ServerMessage msg) throws IOException {
+        String msgJson = new Gson().toJson(msg);
+        sesh.session().getRemote().sendString(msgJson);
     }
 
     private void makeMove(UserGameCommand command, SessionInfo sesh) throws DataAccessException, IOException, InvalidMoveException {
@@ -141,14 +140,15 @@ public class WebsocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         gameData.game().makeMove(command.getMove());
         gameAccess.updateGame(gameData);
         //Rebroadcast the board
-        String gameJson = new Gson().toJson(gameAccess.getGame(command.getGameID()));
-        broadcastMessage(ServerMessage.ServerMessageType.LOAD_GAME, gameJson, connections.get(command.getGameID()));
+        GameMessage gameMessage = new GameMessage(gameAccess.getGame(command.getGameID()).game());
+        broadcastMessage(connections.get(command.getGameID()), gameMessage);
     }
 
     private void leaveGame(UserGameCommand command, SessionInfo sesh) throws IOException {
         for (ArrayList<SessionInfo> seshData : connections.values()) {
             if (seshData.remove(sesh)) {
-                broadcastMessage(ServerMessage.ServerMessageType.NOTIFICATION, sesh.auth().username() + " has left", seshData);
+                NotificationMessage notificaiton = new NotificationMessage(sesh.auth().username() + " has left");
+                broadcastMessage(seshData, notificaiton);
             }
         }
     }
